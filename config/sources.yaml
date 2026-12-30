@@ -1,0 +1,450 @@
+# Catalogue déclaratif des sources VigiSignal v2
+# 27 sources v1 vérifiées + 7 sources précoces vérifiées (+ 1 corroboration optionnelle)
+# Catégories : state (État/CERT), vendor (Éditeur/PSIRT), early (Signal précoce), enrichment (Enrichissement)
+
+defaults:
+  ttl_seconds: 900
+  timeout_seconds: 15
+  weight: 1.0
+
+sources:
+  # =========================================================================
+  # 12 SOURCES ÉTATIQUES / CERTS (v1)
+  # =========================================================================
+  - source_id: certfr_alertes
+    name: "CERT-FR Alertes"
+    category: state
+    parser: certfr_rss
+    url: "https://www.cert.ssi.gouv.fr/alerte/feed/"
+    enabled: true
+    ttl_seconds: 600
+    timeout_seconds: 15
+    weight: 1.4
+    config:
+      enrich_json: true
+      is_certfr: true
+      severity_hint: alert
+
+  - source_id: certfr_avis
+    name: "CERT-FR Avis"
+    category: state
+    parser: certfr_rss
+    url: "https://www.cert.ssi.gouv.fr/avis/feed/"
+    enabled: true
+    ttl_seconds: 900
+    timeout_seconds: 15
+    weight: 1.2
+    config:
+      enrich_json: true
+      is_certfr: true
+      severity_hint: advisory
+
+  - source_id: certfr_cti
+    name: "CERT-FR CTI"
+    category: state
+    parser: certfr_rss
+    url: "https://www.cert.ssi.gouv.fr/cti/feed/"
+    enabled: true
+    ttl_seconds: 1800
+    timeout_seconds: 15
+    weight: 1.3
+    config:
+      enrich_json: false
+      is_certfr: true
+      severity_hint: cti
+
+  - source_id: cisa_kev
+    name: "CISA KEV"
+    category: state
+    parser: cisa_kev
+    url: "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+    enabled: true
+    ttl_seconds: 1800
+    timeout_seconds: 20
+    weight: 1.5
+    config:
+      max_items: 80
+
+  - source_id: nvd_api
+    name: "NIST NVD API 2.0"
+    category: state
+    parser: nvd_api
+    url: "https://services.nvd.nist.gov/rest/json/cves/2.0"
+    enabled: true
+    ttl_seconds: 1800
+    timeout_seconds: 25
+    weight: 1.1
+    config:
+      days_back: 7
+      results_per_page: 200
+
+  - source_id: enisa_euvd
+    name: "ENISA EUVD"
+    category: state
+    parser: enisa_euvd
+    url: "https://euvdservices.enisa.europa.eu/api/lastvulnerabilities"
+    enabled: true
+    ttl_seconds: 900
+    timeout_seconds: 20
+    weight: 1.3
+    config:
+      extra_urls:
+        - "https://euvdservices.enisa.europa.eu/api/criticalvulnerabilities"
+        - "https://euvdservices.enisa.europa.eu/api/exploitedvulnerabilities"
+
+  - source_id: bsi_certbund
+    name: "BSI CERT-Bund WID"
+    category: state
+    parser: rss_generic
+    url: "https://wid.cert-bund.de/content/public/securityAdvisory/rss"
+    enabled: true
+    ttl_seconds: 900
+    timeout_seconds: 15
+    weight: 1.1
+
+  - source_id: ncsc_nl
+    name: "NCSC-NL"
+    category: state
+    parser: rss_generic
+    url: "https://advisories.ncsc.nl/rss/advisories"
+    enabled: true
+    ttl_seconds: 900
+    timeout_seconds: 15
+    weight: 1.1
+
+  - source_id: cccs_canada
+    name: "CCCS Canada FR"
+    category: state
+    parser: rss_generic
+    url: "https://www.cyber.gc.ca/api/cccs/rss/v1/get?feed=alerts_advisories&lang=fr"
+    enabled: true
+    ttl_seconds: 900
+    timeout_seconds: 15
+    weight: 1.1
+
+  - source_id: ncsc_uk
+    name: "NCSC-UK"
+    category: state
+    parser: rss_generic
+    url: "https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml"
+    enabled: true
+    ttl_seconds: 1800
+    timeout_seconds: 15
+    weight: 1.1
+
+  - source_id: jvn_japan
+    name: "JVN / IPA Japon"
+    category: state
+    parser: rss_generic
+    url: "https://jvndb.jvn.jp/en/rss/jvndb_new.rdf"
+    enabled: true
+    ttl_seconds: 1800
+    timeout_seconds: 18
+    weight: 1.0
+
+  - source_id: circl_last
+    name: "CIRCL Vulnerability-Lookup"
+    category: state
+    parser: circl_last
+    url: "https://vulnerability.circl.lu/api/last/15?source=cve"
+    enabled: true
+    ttl_seconds: 600
+    timeout_seconds: 20
+    weight: 1.2
+
+  # =========================================================================
+  # 13 SOURCES ÉDITEURS / PSIRTs (v1)
+  # =========================================================================
+  - source_id: msrc_cvrf
+    name: "Microsoft MSRC CVRF v3.0"
+    category: vendor
+    parser: msrc_cvrf
+    url: "https://api.msrc.microsoft.com/cvrf/v3.0/updates"
+    enabled: true
+    ttl_seconds: 21600
+    timeout_seconds: 30
+    weight: 1.2
+    config:
+      vendor_hint: Microsoft
+      max_vulns: 60
+
+  - source_id: redhat_cve
+    name: "Red Hat Security Data"
+    category: vendor
+    parser: redhat_cve
+    url: "https://access.redhat.com/hydra/rest/securitydata/cve.json?per_page=40"
+    enabled: true
+    ttl_seconds: 1200
+    timeout_seconds: 20
+    weight: 1.1
+    config:
+      vendor_hint: "Red Hat"
+
+  - source_id: ubuntu_usn
+    name: "Canonical Ubuntu USN"
+    category: vendor
+    parser: ubuntu_usn
+    url: "https://ubuntu.com/security/notices.json?limit=20"
+    enabled: true
+    ttl_seconds: 1200
+    timeout_seconds: 20
+    weight: 1.0
+    config:
+      vendor_hint: Canonical
+
+  - source_id: debian_dsa
+    name: "Debian DSA"
+    category: vendor
+    parser: rss_generic
+    url: "https://www.debian.org/security/dsa-long"
+    enabled: true
+    ttl_seconds: 1800
+    timeout_seconds: 15
+    weight: 1.0
+    config:
+      vendor_hint: Debian
+
+  - source_id: cisco_psirt
+    name: "Cisco PSIRT"
+    category: vendor
+    parser: rss_generic
+    url: "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml"
+    enabled: true
+    ttl_seconds: 1200
+    timeout_seconds: 18
+    weight: 1.2
+    config:
+      vendor_hint: Cisco
+
+  - source_id: fortinet_psirt
+    name: "Fortinet PSIRT"
+    category: vendor
+    parser: rss_generic
+    url: "https://filestore.fortinet.com/fortiguard/rss/ir.xml"
+    enabled: true
+    ttl_seconds: 1200
+    timeout_seconds: 18
+    weight: 1.3
+    config:
+      vendor_hint: Fortinet
+
+  - source_id: paloalto_psirt
+    name: "Palo Alto Networks PSIRT"
+    category: vendor
+    parser: rss_generic
+    url: "https://security.paloaltonetworks.com/rss.xml"
+    enabled: true
+    ttl_seconds: 1200
+    timeout_seconds: 18
+    weight: 1.3
+    config:
+      vendor_hint: "Palo Alto Networks"
+
+  - source_id: aws_bulletins
+    name: "AWS Security Bulletins"
+    category: vendor
+    parser: rss_generic
+    url: "https://aws.amazon.com/security/security-bulletins/rss/feed/"
+    enabled: true
+    ttl_seconds: 1800
+    timeout_seconds: 15
+    weight: 1.0
+    config:
+      vendor_hint: AWS
+
+  - source_id: oracle_cpu
+    name: "Oracle CPU"
+    category: vendor
+    parser: rss_generic
+    url: "https://www.oracle.com/ocom/groups/public/@otn/documents/webcontent/rss-otn-sec.xml"
+    enabled: true
+    ttl_seconds: 3600
+    timeout_seconds: 18
+    weight: 1.1
+    config:
+      vendor_hint: Oracle
+
+  - source_id: linux_kernel_cve
+    name: "Linux Kernel CVE Announce"
+    category: vendor
+    parser: rss_generic
+    url: "https://lore.kernel.org/linux-cve-announce/new.atom"
+    enabled: true
+    ttl_seconds: 900
+    timeout_seconds: 20
+    weight: 1.0
+    config:
+      vendor_hint: Linux
+      product_hint: "Linux Kernel"
+      max_items: 40
+
+  - source_id: gitlab_security
+    name: "GitLab Security Releases"
+    category: vendor
+    parser: rss_generic
+    url: "https://about.gitlab.com/security-releases.xml"
+    enabled: true
+    ttl_seconds: 1800
+    timeout_seconds: 15
+    weight: 1.2
+    config:
+      vendor_hint: GitLab
+      product_hint: GitLab
+
+  - source_id: jenkins_security
+    name: "Jenkins Security"
+    category: vendor
+    parser: rss_generic
+    url: "https://www.jenkins.io/security/advisories/rss.xml"
+    enabled: true
+    ttl_seconds: 1800
+    timeout_seconds: 15
+    weight: 1.1
+    config:
+      vendor_hint: Jenkins
+      product_hint: Jenkins
+
+  - source_id: chrome_releases
+    name: "Google Chrome Releases"
+    category: vendor
+    parser: rss_generic
+    url: "https://chromereleases.googleblog.com/feeds/posts/default"
+    enabled: true
+    ttl_seconds: 1800
+    timeout_seconds: 15
+    weight: 1.2
+    config:
+      vendor_hint: Google
+      product_hint: Chrome
+
+  # =========================================================================
+  # 7 NOUVELLES SOURCES DE SIGNAUX PRÉCOCES (v2) + 1 CORROBORATION
+  # =========================================================================
+  - source_id: zdi_upcoming
+    name: "ZDI Upcoming (pré-correctif)"
+    category: early
+    parser: zdi_rss
+    url: "https://www.zerodayinitiative.com/rss/upcoming/"
+    enabled: true
+    ttl_seconds: 1800
+    timeout_seconds: 18
+    weight: 1.25
+    config:
+      upcoming: true
+      max_items: 40
+
+  - source_id: zdi_published
+    name: "ZDI Published"
+    category: early
+    parser: zdi_rss
+    url: "https://www.zerodayinitiative.com/rss/published/"
+    enabled: true
+    ttl_seconds: 1200
+    timeout_seconds: 18
+    weight: 1.2
+    config:
+      upcoming: false
+      max_items: 40
+
+  - source_id: oss_security
+    name: "oss-security (Openwall)"
+    category: early
+    parser: oss_security_rss
+    url: "https://seclists.org/rss/oss-sec.rss"
+    enabled: true
+    ttl_seconds: 900
+    timeout_seconds: 15
+    weight: 1.15
+    config:
+      max_items: 40
+
+  - source_id: circl_sightings
+    name: "CIRCL Sightings (terrain)"
+    category: early
+    parser: circl_sightings
+    url: "https://vulnerability.circl.lu/api/sighting/?limit=60"
+    enabled: true
+    ttl_seconds: 600
+    timeout_seconds: 20
+    weight: 1.3
+
+  - source_id: nuclei_templates
+    name: "Nuclei Templates (scan masse)"
+    category: early
+    parser: github_atom_cve
+    url: "https://github.com/projectdiscovery/nuclei-templates/commits/main.atom"
+    enabled: true
+    ttl_seconds: 600
+    timeout_seconds: 15
+    weight: 1.2
+    config:
+      signal_tag: nuclei
+
+  - source_id: exploit_db
+    name: "Exploit-DB RSS"
+    category: early
+    parser: exploit_db_rss
+    url: "https://www.exploit-db.com/rss.xml"
+    enabled: true
+    ttl_seconds: 1200
+    timeout_seconds: 18
+    weight: 1.15
+    config:
+      max_items: 40
+
+  - source_id: cvelist_v5
+    name: "CVEProject cvelistV5"
+    category: early
+    parser: github_atom_cve
+    url: "https://github.com/CVEProject/cvelistV5/commits/main.atom"
+    enabled: true
+    ttl_seconds: 600
+    timeout_seconds: 15
+    weight: 1.0
+    config:
+      signal_tag: cna_v5
+
+  - source_id: poc_in_github
+    name: "PoC-in-GitHub (corroboration)"
+    category: early
+    parser: github_atom_cve
+    url: "https://github.com/nomi-sec/PoC-in-GitHub/commits/master.atom"
+    enabled: false
+    ttl_seconds: 1200
+    timeout_seconds: 15
+    weight: 0.8
+    config:
+      signal_tag: poc
+
+  # =========================================================================
+  # 3 SOURCES D'ENRICHISSEMENT PRÉDICTIF (2 v1 + OSV.dev v2)
+  # =========================================================================
+  - source_id: first_epss
+    name: "FIRST.org EPSS (30j)"
+    category: enrichment
+    parser: first_epss
+    url: "https://api.first.org/data/v1/epss"
+    enabled: true
+    ttl_seconds: 21600
+    timeout_seconds: 20
+    weight: 1.0
+
+  - source_id: cve_vulnrichment
+    name: "CVE.org / CISA Vulnrichment"
+    category: enrichment
+    parser: cve_vulnrichment
+    url: "https://cveawg.mitre.org/api/cve/"
+    enabled: true
+    ttl_seconds: 21600
+    timeout_seconds: 15
+    weight: 1.0
+
+  - source_id: osv_dev
+    name: "OSV.dev (PURL / écosystème)"
+    category: enrichment
+    parser: osv_dev
+    url: "https://api.osv.dev/v1/vulns/"
+    enabled: true
+    ttl_seconds: 43200
+    timeout_seconds: 12
+    weight: 1.0

@@ -1,0 +1,30 @@
+# Base SQLite locale & cache HTTP (volumineux, gérés via actions/cache en CI)
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.sqlite*
+
+# Artefacts générés (publiés via GitHub Pages)
+dist/
+
+# Python / pytest
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Secrets & environnement local
+.env
+.env.*
+!.env.example
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

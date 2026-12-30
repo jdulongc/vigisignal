@@ -1,0 +1,154 @@
+"""Export PDF de la note exécutive via Google Chrome headless."""
+
+from __future__ import annotations
+
+import html
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+
+def _build_printable_html(brief: dict[str, Any]) -> str:
+    ov = brief["overview"]
+    ds = brief.get("delta_summary") or {}
+    lts = brief.get("lead_times_summary") or {}
+
+    def _rows(sigs: list[dict[str, Any]], max_n: int = 10) -> str:
+        if not sigs:
+            return '<tr><td colspan="5" class="muted">Aucun signal dans cette section.</td></tr>'
+        parts: list[str] = []
+        for s in sigs[:max_n]:
+            lvl = s["level"]
+            badge_cls = {
+                "Imminent": "badge-imm",
+                "Émergent": "badge-em",
+                "Surveillance": "badge-su",
+            }.get(lvl, "badge-fa")
+            root = html.escape(f"{s.get('root_vendor') or '—'} / {s.get('root_product') or '—'}")
+            down = html.escape(", ".join(s.get("downstream_vendors") or []) or "—")
+            epss = f"{(s['epss_score']*100):.1f}%" if s.get("epss_score") is not None else "n/a"
+            d7 = f" ({s['epss_delta_7d']*100:+.1f})" if s.get("epss_delta_7d") is not None else ""
+            reasons = html.escape("; ".join(((s.get("score_breakdown") or {}).get("reasons") or [])[:3]))
+            parts.append(
+                f"""<tr>
+                    <td><strong>{html.escape(s['signal_key'])}</strong><br><span class="muted">{html.escape(s['title'][:85])}</span></td>
+                    <td><span class="badge {badge_cls}">{html.escape(lvl)} {s['score']}</span></td>
+                    <td>{root}<br><span class="muted">Aval : {down}</span></td>
+                    <td>CVSS {s.get('cvss_score') or 'n/a'}<br>EPSS {epss}{d7}</td>
+                    <td class="small">{reasons or '—'}</td>
+                </tr>"""
+            )
+        return "\n".join(parts)
+
+    posture_cls = {
+        "Critique": "posture-crit",
+        "Élevée": "posture-high",
+        "Modérée": "posture-mod",
+    }.get(brief["posture"], "posture-low")
+
+    return f"""<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>VigiSignal v2 — Note de synthèse exécutive</title>
+<style>
+  @page {{ size: A4; margin: 14mm; }}
+  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; font-size: 11px; line-height: 1.4; }}
+  .header {{ display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; }}
+  h1 {{ margin: 0; font-size: 20px; letter-spacing: -0.02em; }}
+  .subtitle {{ color: #475569; margin-top: 3px; font-size: 11px; }}
+  .posture {{ padding: 6px 12px; border-radius: 6px; font-weight: 700; font-size: 12px; color: #fff; }}
+  .posture-crit {{ background: #be123c; }}
+  .posture-high {{ background: #c2410c; }}
+  .posture-mod {{ background: #a16207; }}
+  .posture-low {{ background: #15803d; }}
+  .kpis {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }}
+  .kpi {{ border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; background: #f8fafc; }}
+  .kpi .lbl {{ font-size: 9px; text-transform: uppercase; color: #64748b; font-weight: 600; }}
+  .kpi .val {{ font-size: 17px; font-weight: 700; margin-top: 2px; color: #0f172a; }}
+  h2 {{ font-size: 13px; margin: 14px 0 6px; border-left: 3px solid #2563eb; padding-left: 8px; }}
+  table {{ width: 100%; border-collapse: collapse; margin-bottom: 10px; }}
+  th, td {{ border: 1px solid #e2e8f0; padding: 6px; text-align: left; vertical-align: top; }}
+  th {{ background: #f1f5f9; font-size: 9.5px; text-transform: uppercase; color: #334155; }}
+  .muted {{ color: #64748b; font-size: 9.5px; }}
+  .small {{ font-size: 9.5px; }}
+  .badge {{ display: inline-block; padding: 2px 6px; border-radius: 4px; font-weight: 700; font-size: 9.5px; color: #fff; }}
+  .badge-imm {{ background: #be123c; }}
+  .badge-em {{ background: #d97706; }}
+  .badge-su {{ background: #2563eb; }}
+  .badge-fa {{ background: #64748b; }}
+  footer {{ margin-top: 16px; border-top: 1px solid #cbd5e1; padding-top: 6px; color: #64748b; font-size: 9px; }}
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>VigiSignal v2 — Synthèse exécutive des menaces</h1>
+      <div class="subtitle">Veille prédictive des signaux faibles pré-KEV &amp; pré-CERT-FR · Générée le {html.escape(brief['generated_at'])}</div>
+      <div class="subtitle">{html.escape(brief['posture_detail'])}</div>
+    </div>
+    <div class="posture {posture_cls}">Posture : {html.escape(brief['posture'])}</div>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">Signaux suivis</div><div class="val">{ov['total_signals']}</div></div>
+    <div class="kpi"><div class="lbl">Imminents (≥70)</div><div class="val">{ov['levels'].get('Imminent', 0)}</div></div>
+    <div class="kpi"><div class="lbl">Pré-KEV prioritaires</div><div class="val">{ov['pre_kev_priority']}</div></div>
+    <div class="kpi"><div class="lbl">Santé des sources</div><div class="val">{ov['sources_ok']}/{ov['sources_enabled']}</div></div>
+    <div class="kpi"><div class="lbl">Émergents (48–69)</div><div class="val">{ov['levels'].get('Émergent', 0)}</div></div>
+    <div class="kpi"><div class="lbl">Avis pré-CVE</div><div class="val">{ov['pre_cve_count']}</div></div>
+    <div class="kpi"><div class="lbl">Delta (+nouv / prom.)</div><div class="val">+{ds.get('new_count', 0)} / {ds.get('promoted_count', 0)}</div></div>
+    <div class="kpi"><div class="lbl">Avance méd. pré-CERT-FR</div><div class="val">{lts.get('median_lead_before_certfr_hours') or 'n/a'} h</div></div>
+  </div>
+
+  <h2>1. Urgences 24 h — Signaux imminents</h2>
+  <table>
+    <thead><tr><th>Signal</th><th>Score</th><th>Composant racine / Aval</th><th>CVSS / EPSS</th><th>Justifications</th></tr></thead>
+    <tbody>{_rows(brief['urgences_24h'], 10)}</tbody>
+  </table>
+
+  <h2>2. Anticipation pré-KEV 72 h</h2>
+  <table>
+    <thead><tr><th>Signal</th><th>Score</th><th>Composant racine / Aval</th><th>CVSS / EPSS</th><th>Justifications</th></tr></thead>
+    <tbody>{_rows(brief['anticipation_pre_kev_72h'], 10)}</tbody>
+  </table>
+
+  <h2>3. Veille 7 jours (Surveillance)</h2>
+  <table>
+    <thead><tr><th>Signal</th><th>Score</th><th>Composant racine / Aval</th><th>CVSS / EPSS</th><th>Justifications</th></tr></thead>
+    <tbody>{_rows(brief['veille_7j'], 8)}</tbody>
+  </table>
+
+  <footer>
+    VigiSignal v2 — Rapport autonome généré localement. Séparation composant racine (CPE/PURL) vs éditeurs aval et atténuation anti-bruit des anciennes CVE rééditées.
+  </footer>
+</body>
+</html>"""
+
+
+def export_brief_pdf(brief: dict[str, Any], output_path: Path, chrome_bin: str = "/usr/bin/google-chrome") -> bool:
+    """Rend la note exécutive en PDF via Chrome headless. Retourne True en cas de succès."""
+    chrome = Path(chrome_bin)
+    if not chrome.exists():
+        return False
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    html_content = _build_printable_html(brief)
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".html", delete=False, encoding="utf-8") as tmp:
+        tmp.write(html_content)
+        tmp_path = Path(tmp.name)
+    try:
+        cmd = [
+            str(chrome),
+            "--headless=new",
+            "--no-sandbox",
+            "--disable-gpu",
+            "--print-to-pdf-no-header",
+            f"--print-to-pdf={output_path}",
+            f"file://{tmp_path}",
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+        return res.returncode == 0 and output_path.exists() and output_path.stat().st_size > 1000
+    except Exception:
+        return False
+    finally:
+        tmp_path.unlink(missing_ok=True)

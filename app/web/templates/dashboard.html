@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VigiSignal v2 — Veille prédictive des signaux faibles</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --bg-elev: #111a2e;
+    --bg-card: #15213a;
+    --bg-hover: #1c2c4d;
+    --border: #253455;
+    --text: #e6edf7;
+    --text-muted: #93a4c3;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59,130,246,0.16);
+    --imm: #f43f5e;
+    --imm-bg: rgba(244,63,94,0.16);
+    --em: #f59e0b;
+    --em-bg: rgba(245,158,11,0.16);
+    --su: #38bdf8;
+    --su-bg: rgba(56,189,248,0.16);
+    --fa: #64748b;
+    --fa-bg: rgba(100,116,139,0.18);
+    --ok: #10b981;
+    --ok-bg: rgba(16,185,129,0.16);
+    --shadow: 0 10px 30px rgba(0,0,0,0.32);
+    --radius: 12px;
+  }
+  [data-theme="light"] {
+    --bg: #f1f5f9;
+    --bg-elev: #ffffff;
+    --bg-card: #ffffff;
+    --bg-hover: #f8fafc;
+    --border: #d7e0ec;
+    --text: #0f172a;
+    --text-muted: #52627b;
+    --accent: #2563eb;
+    --accent-soft: rgba(37,99,235,0.10);
+    --shadow: 0 6px 20px rgba(15,23,42,0.08);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 12px 22px; background: var(--bg-elev); border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: linear-gradient(135deg, #2563eb, #f43f5e);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: 800; font-size: 16px; letter-spacing: -0.04em;
+  }
+  .brand h1 { margin: 0; font-size: 18px; letter-spacing: -0.02em; }
+  .brand .sub { font-size: 11.5px; color: var(--text-muted); }
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    border: 1px solid var(--border); background: var(--bg-card); color: var(--text);
+    padding: 7px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+    cursor: pointer; transition: 0.15s ease;
+  }
+  .btn:hover { background: var(--bg-hover); border-color: var(--accent); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+    border-radius: 999px; font-size: 11.5px; font-weight: 600;
+  }
+  .pill-ok { background: var(--ok-bg); color: var(--ok); }
+  .pill-imm { background: var(--imm-bg); color: var(--imm); }
+  .pill-em { background: var(--em-bg); color: var(--em); }
+  .pill-su { background: var(--su-bg); color: var(--su); }
+  .pill-fa { background: var(--fa-bg); color: var(--text-muted); }
+  .container { max-width: 1460px; margin: 0 auto; padding: 18px 22px 48px; }
+  .kpis {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 12px; margin-bottom: 16px;
+  }
+  .kpi {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px 16px; position: relative;
+  }
+  .kpi .lbl {
+    font-size: 11.5px; color: var(--text-muted); text-transform: uppercase;
+    letter-spacing: 0.04em; font-weight: 600; display: flex; justify-content: space-between; align-items: center;
+  }
+  .kpi .val { font-size: 26px; font-weight: 800; margin-top: 6px; letter-spacing: -0.02em; }
+  .kpi .hint { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+  .info-dot {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--border);
+    font-size: 10px; color: var(--text-muted); cursor: help;
+  }
+  .tabs {
+    display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border);
+    margin-bottom: 18px; padding-bottom: 8px;
+  }
+  .tab {
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    color: var(--text-muted); background: transparent; border: 1px solid transparent; cursor: pointer;
+  }
+  .tab:hover { color: var(--text); background: var(--bg-card); }
+  .tab.active { color: var(--text); background: var(--accent-soft); border-color: var(--accent); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .card {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 16px; margin-bottom: 16px;
+  }
+  .card h2 { margin: 0 0 10px; font-size: 15.5px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .card h3 { margin: 14px 0 8px; font-size: 13.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; }
+  .posture-banner {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    padding: 16px 18px; border-radius: var(--radius); margin-bottom: 16px;
+    border: 1px solid var(--border); background: linear-gradient(90deg, var(--bg-card), var(--accent-soft));
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { border-bottom: 1px solid var(--border); padding: 9px 10px; text-align: left; vertical-align: top; }
+  th { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+  tr:hover td { background: var(--bg-hover); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .muted { color: var(--text-muted); font-size: 11.5px; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  input[type="text"], input[type="search"], select {
+    background: var(--bg-elev); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 10px; font-size: 13px; outline: none;
+  }
+  input[type="search"]:focus, input[type="text"]:focus, select:focus { border-color: var(--accent); }
+  .heat-table { border-collapse: separate; border-spacing: 2px; font-size: 11px; }
+  .heat-table th, .heat-table td { border: none; padding: 4px 5px; text-align: center; }
+  .heat-table .row-lbl { text-align: left; font-weight: 600; max-width: 175px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .heat-cell { min-width: 24px; height: 24px; border-radius: 4px; font-size: 10px; font-weight: 700; }
+  .modal-bg {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.68); z-index: 90;
+    align-items: center; justify-content: center; padding: 18px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 14px;
+    width: min(860px, 100%); max-height: 90vh; overflow-y: auto; padding: 20px;
+    box-shadow: var(--shadow);
+  }
+  .bar-track { height: 8px; border-radius: 99px; background: var(--bg); overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--accent); border-radius: 99px; }
+  .dim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 12px 0; }
+  .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+  .guide-box { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .guide-box h4 { margin: 0 0 6px; font-size: 14px; }
+  .svg-wrap { width: 100%; overflow-x: auto; }
+  .tag { display: inline-block; padding: 2px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600; margin: 1px 2px 1px 0; border: 1px solid var(--border); color: var(--text-muted); }
+  .tag-pre { border-color: var(--em); color: var(--em); }
+  .tag-nuc { border-color: var(--imm); color: var(--imm); }
+  .tag-ok { border-color: var(--ok); color: var(--ok); }
+  mark { background: rgba(245,158,11,0.35); color: inherit; border-radius: 3px; padding: 0 2px; }
+  .toast { position: fixed; bottom: 18px; right: 18px; background: var(--bg-elev); border: 1px solid var(--accent); padding: 10px 14px; border-radius: 10px; z-index: 100; display: none; box-shadow: var(--shadow); }
+  .toast.show { display: block; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">VS</div>
+    <div>
+      <h1>VigiSignal v2 <span class="pill pill-su" id="modeBadge">Live</span></h1>
+      <div class="sub">Veille prédictive des vulnérabilités · Signaux faibles pré-KEV &amp; pré-CERT-FR</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="muted" id="lastRunLabel">Chargement…</span>
+    <button class="btn" id="btnTheme" title="Basculer thème clair/sombre">◐ Thème</button>
+    <button class="btn" id="btnExportMd">↓ Note MD</button>
+    <a class="btn" id="btnRss" href="/api/feed/imminent.xml" target="_blank">RSS Imminents</a>
+    <button class="btn btn-primary" id="btnCollect">↻ Collecter</button>
+  </div>
+</header>
+
+<main class="container">
+  <section class="kpis" id="kpiRow"></section>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="brief">Synthèse exécutive</button>
+    <button class="tab" data-tab="analytics">Cartographie &amp; Heatmaps</button>
+    <button class="tab" data-tab="signals">Signaux &amp; Recherche FTS5</button>
+    <button class="tab" data-tab="deltas">Nouveautés &amp; Délais d'avance</button>
+    <button class="tab" data-tab="clusters">Clusters &amp; Watchlist</button>
+    <button class="tab" data-tab="sources">Sources &amp; Santé</button>
+    <button class="tab" data-tab="guide">Guide d'interprétation</button>
+  </nav>
+
+  <!-- 1. SYNTHÈSE EXÉCUTIVE -->
+  <section class="panel active" id="panel-brief"></section>
+
+  <!-- 2. CARTOGRAPHIE & HEATMAPS -->
+  <section class="panel" id="panel-analytics">
+    <div class="filters">
+      <strong>Vue d'attribution :</strong>
+      <button class="btn btn-primary" id="modeRootBtn">Composant racine (CPE/PURL)</button>
+      <button class="btn" id="modeDownBtn">Éditeurs impactés en aval</button>
+      <span class="muted">Permet de distinguer les failles transverses (ex. OpenJDK, OpenSSL, nginx) de leurs relais équipementiers / distributions.</span>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h2>Heatmap × 14 jours <span class="muted">Intensité &amp; score max</span></h2>
+        <div class="svg-wrap" id="chartHeatmap14"></div>
+      </div>
+      <div class="card">
+        <h2>Heatmap × 6 dimensions de risque <span class="muted">Profil moyen normalisé</span></h2>
+        <div class="svg-wrap" id="chartHeatmap6"></div>
+      </div>
+      <div class="card">
+        <h2>Matrice 4 quadrants CVSS × EPSS <span class="muted">Priorisation exploitabilité réelle</span></h2>
+        <div class="svg-wrap" id="chartMatrix"></div>
+      </div>
+      <div class="card">
+        <h2>Trajectoires EPSS (15 jours) <span class="muted">Top 8 dynamiques Δ7j</span></h2>
+        <div class="svg-wrap" id="chartEpss"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Évolution journalière (14 jours) en barres empilées</h2>
+      <div class="svg-wrap" id="chartDaily"></div>
+    </div>
+  </section>
+
+  <!-- 3. SIGNAUX & RECHERCHE FTS5 -->
+  <section class="panel" id="panel-signals">
+    <div class="card">
+      <div class="filters">
+        <input type="search" id="sigSearch" placeholder="Recherche plein texte FTS5 (ex. CVE-2026-, OpenSSL, pré-auth, CWE-78)…" style="min-width:300px; flex:1">
+        <select id="sigLevel">
+          <option value="">Tous les niveaux</option>
+          <option value="Imminent">Imminent (≥ 70)</option>
+          <option value="Émergent">Émergent (48–69)</option>
+          <option value="Surveillance">Surveillance (28–47)</option>
+          <option value="Faible">Faible (&lt; 28)</option>
+        </select>
+        <label><input type="checkbox" id="fltPreKev"> Pré-KEV</label>
+        <label><input type="checkbox" id="fltPreCert"> Pré-CERT-FR</label>
+        <label><input type="checkbox" id="fltPreCve"> Pré-CVE</label>
+        <label><input type="checkbox" id="fltReact"> Réactivées</label>
+        <button class="btn" id="btnFilterApply">Filtrer</button>
+      </div>
+      <div style="overflow-x:auto">
+        <table id="signalsTable">
+          <thead>
+            <tr>
+              <th>Score</th>
+              <th>Signal / Résumé</th>
+              <th>Composant racine / Aval</th>
+              <th>CVSS / EPSS / Δ7j</th>
+              <th>Indicateurs</th>
+              <th>Sources</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. NOUVEAUTÉS & DÉLAIS D'AVANCE -->
+  <section class="panel" id="panel-deltas"></section>
+
+  <!-- 5. CLUSTERS & WATCHLIST -->
+  <section class="panel" id="panel-clusters"></section>
+
+  <!-- 6. SOURCES & SANTÉ -->
+  <section class="panel" id="panel-sources"></section>
+
+  <!-- 7. GUIDE D'INTERPRÉTATION -->
+  <section class="panel" id="panel-guide">
+    <div class="card">
+      <h2>Guide d'interprétation VigiSignal v2</h2>
+      <div class="guide-grid">
+        <div class="guide-box">
+          <h4>CVSS vs EPSS vs Δ7j</h4>
+          <p class="muted"><strong>CVSS</strong> mesure la sévérité théorique d'une faille (0–10). <strong>EPSS</strong> estime la probabilité d'exploitation réelle dans les 30 prochains jours (0–100%). <strong>Δ7j</strong> mesure l'accélération récente d'EPSS : un saut brutal (+5 pts ou plus en 7 jours) est un signal fort d'exploitation imminente.</p>
+        </div>
+        <div class="guide-box">
+          <h4>Pré-KEV, Pré-NVD, Pré-CERT-FR &amp; Pré-CVE</h4>
+          <p class="muted"><strong>Pré-KEV</strong> : faille absente du catalogue CISA KEV (fenêtre d'anticipation). <strong>Pré-NVD</strong> : absente ou encore en attente d'analyse NVD. <strong>Pré-CERT-FR</strong> : non encore relayée par l'ANSSI. <strong>Pré-CVE</strong> : bulletin éditeur ou ZDI Upcoming publié avant même l'attribution d'un identifiant CVE.</p>
+        </div>
+        <div class="guide-box">
+          <h4>Composant racine (CPE/PURL) vs Éditeur aval</h4>
+          <p class="muted">Une faille dans <em>OpenJDK</em>, <em>OpenSSL</em> ou <em>nginx</em> relayée par Fortinet, Cisco ou Red Hat est attribuée à son <strong>composant racine</strong> grâce à OSV.dev (PURL), aux CPE 2.3 et au dictionnaire transverse. Les éditeurs qui la relaient apparaissent dans la colonne <strong>Aval</strong>, évitant les faux clusters.</p>
+        </div>
+        <div class="guide-box">
+          <h4>Anti-bruit : vieilles CVE rééditées</h4>
+          <p class="muted">Au-delà de 180 jours, une CVE rééditée par un backport Linux ou une retouche NVD subit une <strong>décroissance temporelle</strong> (plafond à 44 — Surveillance). Elle ne remonte en Émergent/Imminent qu'en cas de <strong>réactivation prouvée</strong> (saut EPSS Δ7j, template Nuclei, Exploit-DB, CIRCL sighting récent).</p>
+        </div>
+        <div class="guide-box">
+          <h4>Matrice CISA SSVC</h4>
+          <p class="muted">Complète CVSS avec 3 axes opérationnels : <em>Exploitation</em> (none / poc / active), <em>Automatable</em> (yes / no) et <em>Technical Impact</em> (partial / total). Le moteur évite tout double comptage entre SSVC, Exploit-DB, Nuclei et CIRCL Sightings.</p>
+        </div>
+        <div class="guide-box">
+          <h4>Matrice de décision rapide SOC</h4>
+          <table>
+            <thead><tr><th>Niveau</th><th>Score</th><th>Délai d'action</th></tr></thead>
+            <tbody>
+              <tr><td><span class="pill pill-imm">Imminent</span></td><td>≥ 70</td><td>Triage immédiat (&lt; 24 h) : vérif exposition + correctif / mitigation</td></tr>
+              <tr><td><span class="pill pill-em">Émergent</span></td><td>48–69</td><td>Anticipation (&lt; 72 h) : inventaire actif + règles détection</td></tr>
+              <tr><td><span class="pill pill-su">Surveillance</span></td><td>28–47</td><td>Revue hebdomadaire (7 j) : suivi évolution EPSS / sources</td></tr>
+              <tr><td><span class="pill pill-fa">Faible</span></td><td>&lt; 28</td><td>Veille nominale / cycle de patch standard</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="modal-bg" id="signalModal">
+  <div class="modal" id="signalModalBody"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/*__VIGISIGNAL_BOOTSTRAP__*/
+(function() {
+  const STATIC = Boolean(window.__VIGISIGNAL_DATA__);
+  const state = {
+    overview: null,
+    brief: null,
+    analyticsMode: "root",
+    analyticsRoot: null,
+    analyticsDown: null,
+    deltas: null,
+    leadTimes: null,
+    signals: [],
+    clustersRoot: [],
+    clustersDown: [],
+    sources: [],
+    watchlist: []
+  };
+
+  function esc(str) {
+    return String(str ?? "").replace(/[&<>"']/g, s => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s]));
+  }
+  function fmtPct(v, digits = 1) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return "n/a";
+    return (Number(v) * 100).toFixed(digits) + "%";
+  }
+  function fmtDelta(v) {
+    if (v === null || v === undefined) return "n/a";
+    const n = Number(v) * 100;
+    return (n >= 0 ? "+" : "") + n.toFixed(2) + " pts";
+  }
+  function levelPill(lvl, score) {
+    const cls = lvl === "Imminent" ? "pill-imm" : lvl === "Émergent" ? "pill-em" : lvl === "Surveillance" ? "pill-su" : "pill-fa";
+    return `<span class="pill ${cls}">${esc(lvl)}${score !== undefined ? " · " + score : ""}</span>`;
+  }
+  function toast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    setTimeout(() => el.classList.remove("show"), 3200);
+  }
+  function heatColor(ratio) {
+    const r = Math.max(0, Math.min(1, ratio));
+    if (r === 0) return "rgba(100,116,139,0.14)";
+    if (r < 0.25) return "rgba(56,189,248,0.35)";
+    if (r < 0.5) return "rgba(59,130,246,0.58)";
+    if (r < 0.75) return "rgba(245,158,11,0.72)";
+    return "rgba(244,63,94,0.88)";
+  }
+
+  async function apiGet(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  }
+
+  async function loadAll() {
+    if (STATIC) {
+      const d = window.__VIGISIGNAL_DATA__;
+      state.overview = d.overview;
+      state.brief = d.brief;
+      state.analyticsRoot = d.analytics_root;
+      state.analyticsDown = d.analytics_downstream;
+      state.deltas = d.deltas;
+      state.leadTimes = d.lead_times;
+      state.signals = d.signals;
+      state.clustersRoot = d.clusters_root;
+      state.clustersDown = d.clusters_downstream;
+      state.sources = d.sources;
+      state.watchlist = d.watchlist;
+      document.getElementById("modeBadge").textContent = "Autonome (Offline)";
+      document.getElementById("btnCollect").style.display = "none";
+      document.getElementById("btnRss").href = "imminent.xml";
+      document.getElementById("btnExportMd").onclick = () => { location.href = "synthese_vigisignal.md"; };
+    } else {
+      const [ov, br, ar, ad, dl, lt, sig, clR, clD, src, wl] = await Promise.all([
+        apiGet("/api/overview"),
+        apiGet("/api/brief"),
+        apiGet("/api/analytics?mode=root"),
+        apiGet("/api/analytics?mode=downstream"),
+        apiGet("/api/deltas"),
+        apiGet("/api/lead-times"),
+        apiGet("/api/signals?limit=300"),
+        apiGet("/api/clusters?cluster_type=root_component&limit=30"),
+        apiGet("/api/clusters?cluster_type=downstream_vendor&limit=30"),
+        apiGet("/api/sources"),
+        apiGet("/api/watchlist"),
+      ]);
+      state.overview = ov;
+      state.brief = br;
+      state.analyticsRoot = ar;
+      state.analyticsDown = ad;
+      state.deltas = dl;
+      state.leadTimes = lt;
+      state.signals = sig.signals;
+      state.clustersRoot = clR.clusters;
+      state.clustersDown = clD.clusters;
+      state.sources = src.sources;
+      state.watchlist = wl.items;
+      document.getElementById("btnExportMd").onclick = () => { window.open("/api/brief.md", "_blank"); };
+    }
+    renderAll();
+  }
+
+  function renderAll() {
+    renderKpis();
+    renderBrief();
+    renderAnalytics();
+    renderSignalsTable(state.signals);
+    renderDeltas();
+    renderClusters();
+    renderSources();
+    const ov = state.overview;
+    document.getElementById("lastRunLabel").textContent = ov.last_run_at
+      ? `Dernière collecte : ${ov.last_run_at.replace("T", " ").slice(0, 19)} UTC (${(ov.last_run_duration_ms / 1000).toFixed(1)} s)`
+      : "Aucune collecte enregistrée";
+  }
+
+  function renderKpis() {
+    const ov = state.overview;
+    const kpis = [
+      { lbl: "Signaux actifs", val: ov.total_signals, hint: `Score moyen ${ov.avg_score}/100`, tip: "Nombre total de vulnérabilités et pré-avis suivis sur les 45 derniers jours." },
+      { lbl: "Imminents (≥70)", val: ov.levels.Imminent || 0, hint: `Émergents : ${ov.levels["Émergent"] || 0}`, tip: "Signaux nécessitant un triage sous 24h (accélération EPSS, SSVC, Nuclei ou convergence forte)." },
+      { lbl: "Pré-KEV prioritaires", val: ov.pre_kev_priority, hint: `Pré-CERT-FR : ${ov.pre_certfr_priority}`, tip: "Signaux Imminents/Émergents pas encore listés dans CISA KEV." },
+      { lbl: "Nouveautés (delta)", val: `+${ov.delta_new_count}`, hint: `Promotions : ${ov.delta_promoted_count}`, tip: "Signaux apparus ou promus de niveau depuis la collecte précédente." },
+      { lbl: "Santé sources", val: `${ov.sources_ok}/${ov.sources_enabled}`, hint: `Cache 304/TTL : ${ov.sources_cached_304}`, tip: "Sources officielles et précoces répondues OK ou servies depuis le cache conditionnel." },
+      { lbl: "Avance pré-CERT-FR", val: ov.median_lead_before_certfr_hours != null ? `${ov.median_lead_before_certfr_hours}h` : "n/a", hint: `Pré-KEV : ${ov.median_lead_before_kev_hours != null ? ov.median_lead_before_kev_hours + "h" : "n/a"}`, tip: "Avance médiane entre la première source détectrice et la publication CERT-FR / CISA KEV." },
+    ];
+    document.getElementById("kpiRow").innerHTML = kpis.map(k => `
+      <div class="kpi">
+        <div class="lbl">${esc(k.lbl)} <span class="info-dot" title="${esc(k.tip)}">i</span></div>
+        <div class="val">${esc(k.val)}</div>
+        <div class="hint">${esc(k.hint)}</div>
+      </div>`).join("");
+  }
+
+  function renderBrief() {
+    const b = state.brief;
+    const pCls = b.posture === "Critique" ? "pill-imm" : b.posture === "Élevée" ? "pill-em" : b.posture === "Modérée" ? "pill-su" : "pill-ok";
+    const listHtml = (items, emptyMsg) => {
+      if (!items || !items.length) return `<p class="muted">${esc(emptyMsg)}</p>`;
+      return `<table><thead><tr><th>Signal</th><th>Score</th><th>Racine / Aval</th><th>CVSS / EPSS</th><th>Justification</th></tr></thead><tbody>` +
+        items.slice(0, 10).map(s => `<tr style="cursor:pointer" data-sig="${esc(s.signal_key)}">
+          <td><strong class="mono">${esc(s.signal_key)}</strong><div class="muted">${esc(s.title.slice(0, 95))}</div></td>
+          <td>${levelPill(s.level, s.score)}</td>
+          <td>${esc(s.root_vendor || "—")} / <strong>${esc(s.root_product || "—")}</strong>${(s.downstream_vendors || []).length ? `<div class="muted">Aval : ${esc(s.downstream_vendors.join(", "))}</div>` : ""}</td>
+          <td>CVSS ${esc(s.cvss_score ?? "n/a")}<div class="muted">EPSS ${fmtPct(s.epss_score)} (${fmtDelta(s.epss_delta_7d)})</div></td>
+          <td class="muted">${esc(((s.score_breakdown && s.score_breakdown.reasons) || []).slice(0, 3).join(" · "))}</td>
+        </tr>`).join("") + `</tbody></table>`;
+    };
+    const el = document.getElementById("panel-brief");
+    el.innerHTML = `
+      <div class="posture-banner">
+        <div>
+          <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);font-weight:700">Posture des menaces</div>
+          <div style="font-size:18px;font-weight:800;margin-top:2px">${esc(b.posture_detail)}</div>
+        </div>
+        <span class="pill ${pCls}" style="font-size:14px;padding:7px 14px">Posture : ${esc(b.posture)}</span>
+      </div>
+      <div class="card">
+        <h2>Urgences 24 h — Signaux imminents (${b.urgences_24h.length})</h2>
+        ${listHtml(b.urgences_24h, "Aucun signal imminent détecté sur la collecte actuelle.")}
+      </div>
+      <div class="card">
+        <h2>Anticipation pré-KEV 72 h (${b.anticipation_pre_kev_72h.length})</h2>
+        ${listHtml(b.anticipation_pre_kev_72h, "Aucun signal pré-KEV émergent supplémentaire.")}
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h2>Avis pré-CVE / pré-correctif (${b.pre_cve_watch.length})</h2>
+          ${listHtml(b.pre_cve_watch, "Aucun avis pré-CVE récent.")}
+        </div>
+        <div class="card">
+          <h2>Veille 7 jours (${b.veille_7j.length})</h2>
+          ${listHtml(b.veille_7j, "Aucun signal en surveillance.")}
+        </div>
+      </div>`;
+    el.querySelectorAll("tr[data-sig]").forEach(tr => tr.onclick = () => openSignalDetail(tr.dataset.sig));
+  }
+
+  function renderAnalytics() {
+    const data = state.analyticsMode === "root" ? state.analyticsRoot : state.analyticsDown;
+    if (!data) return;
+    document.getElementById("modeRootBtn").className = "btn" + (state.analyticsMode === "root" ? " btn-primary" : "");
+    document.getElementById("modeDownBtn").className = "btn" + (state.analyticsMode === "downstream" ? " btn-primary" : "");
+
+    // Heatmap 14j
+    if (!data.heatmap_14d.length) {
+      document.getElementById("chartHeatmap14").innerHTML = `<p class="muted">Pas assez de données pour la heatmap.</p>`;
+    } else {
+      const maxC = Math.max(1, ...data.heatmap_14d.flatMap(r => r.counts));
+      let h = `<table class="heat-table"><thead><tr><th class="row-lbl">Entité</th>` +
+        data.days.map(d => `<th>${esc(d.slice(5))}</th>`).join("") + `<th>Tot.</th></tr></thead><tbody>`;
+      for (const row of data.heatmap_14d) {
+        h += `<tr><td class="row-lbl" title="${esc(row.name)}">${esc(row.name)}</td>` +
+          row.counts.map((c, idx) => {
+            const ratio = c === 0 ? 0 : Math.max(0.25, c / maxC);
+            return `<td class="heat-cell" style="background:${heatColor(ratio)}" title="${esc(row.name)} · ${data.days[idx]} : ${c} signal(aux), max ${row.max_scores[idx]}/100">${c || ""}</td>`;
+          }).join("") + `<td><strong>${row.total}</strong></td></tr>`;
+      }
+      document.getElementById("chartHeatmap14").innerHTML = h + `</tbody></table>`;
+    }
+
+    // Heatmap 6 dimensions
+    if (!data.heatmap_6d.length) {
+      document.getElementById("chartHeatmap6").innerHTML = `<p class="muted">Pas assez de données.</p>`;
+    } else {
+      let h = `<table class="heat-table"><thead><tr><th class="row-lbl">Entité</th>` +
+        data.dimension_labels.map(l => `<th>${esc(l)}</th>`).join("") + `<th>Moy.</th></tr></thead><tbody>`;
+      for (const row of data.heatmap_6d) {
+        h += `<tr><td class="row-lbl" title="${esc(row.name)}">${esc(row.name)}</td>` +
+          row.values.map(v => `<td class="heat-cell" style="background:${heatColor(v)}" title="${Math.round(v * 100)}%">${v > 0 ? Math.round(v * 100) : ""}</td>`).join("") +
+          `<td><strong>${row.avg_score}</strong></td></tr>`;
+      }
+      document.getElementById("chartHeatmap6").innerHTML = h + `</tbody></table>`;
+    }
+
+    // Matrice 4 quadrants CVSS x EPSS (SVG)
+    const pts = data.cvss_epss_matrix || [];
+    const W = 540, H = 300, P = 42;
+    const xOf = cvss => P + (Math.max(0, Math.min(10, cvss)) / 10) * (W - 2 * P);
+    const yOf = epss => H - P - (Math.max(0, Math.min(1, epss))) * (H - 2 * P);
+    const qX = xOf(7.0), qY = yOf(0.15);
+    let mSvg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-height:310px">
+      <rect x="${P}" y="${P}" width="${qX - P}" height="${qY - P}" fill="rgba(245,158,11,0.08)"/>
+      <rect x="${qX}" y="${P}" width="${W - P - qX}" height="${qY - P}" fill="rgba(244,63,94,0.12)"/>
+      <rect x="${P}" y="${qY}" width="${qX - P}" height="${H - P - qY}" fill="rgba(100,116,139,0.06)"/>
+      <rect x="${qX}" y="${qY}" width="${W - P - qX}" height="${H - P - qY}" fill="rgba(56,189,248,0.08)"/>
+      <line x1="${qX}" y1="${P}" x2="${qX}" y2="${H - P}" stroke="var(--border)" stroke-dasharray="4 4"/>
+      <line x1="${P}" y1="${qY}" x2="${W - P}" y2="${qY}" stroke="var(--border)" stroke-dasharray="4 4"/>
+      <line x1="${P}" y1="${H - P}" x2="${W - P}" y2="${H - P}" stroke="var(--text-muted)"/>
+      <line x1="${P}" y1="${P}" x2="${P}" y2="${H - P}" stroke="var(--text-muted)"/>
+      <text x="${qX + 6}" y="${P + 14}" fill="var(--imm)" font-size="10" font-weight="700">Priorité critique</text>
+      <text x="${P + 6}" y="${P + 14}" fill="var(--em)" font-size="10" font-weight="700">Exploitabilité furtive</text>
+      <text x="${qX + 6}" y="${H - P - 8}" fill="var(--su)" font-size="10">Sévère (EPSS bas)</text>
+      <text x="${W / 2}" y="${H - 10}" fill="var(--text-muted)" font-size="11" text-anchor="middle">Score CVSS (0 → 10)</text>
+      <text x="14" y="${H / 2}" fill="var(--text-muted)" font-size="11" text-anchor="middle" transform="rotate(-90 14 ${H / 2})">EPSS (0 → 100%)</text>`;
+    for (const p of pts.slice(0, 120)) {
+      const col = p.level === "Imminent" ? "var(--imm)" : p.level === "Émergent" ? "var(--em)" : p.level === "Surveillance" ? "var(--su)" : "var(--fa)";
+      mSvg += `<circle cx="${xOf(p.cvss).toFixed(1)}" cy="${yOf(p.epss).toFixed(1)}" r="${p.in_kev ? 6 : 4.5}" fill="${col}" fill-opacity="0.82" stroke="${p.in_kev ? '#fff' : 'none'}" stroke-width="1.2">
+        <title>${esc(p.signal_key)} (${p.score}/100) · CVSS ${p.cvss} · EPSS ${fmtPct(p.epss)} · ${esc(p.root_product || "")}</title></circle>`;
+    }
+    mSvg += `</svg>`;
+    document.getElementById("chartMatrix").innerHTML = mSvg;
+
+    // Multi-courbes EPSS 15 jours
+    const trajs = data.epss_trajectories || [];
+    if (!trajs.length) {
+      document.getElementById("chartEpss").innerHTML = `<p class="muted">Pas encore de séries temporelles EPSS multi-points.</p>`;
+    } else {
+      const colors = ["#f43f5e", "#f59e0b", "#38bdf8", "#10b981", "#a78bfa", "#fb7185", "#60a5fa", "#34d399"];
+      const maxE = Math.max(0.05, ...trajs.flatMap(t => t.series.map(pt => pt.epss)));
+      const maxLen = Math.max(2, ...trajs.map(t => t.series.length));
+      let eSvg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-height:280px">
+        <line x1="${P}" y1="${H - P}" x2="${W - P}" y2="${H - P}" stroke="var(--text-muted)"/>
+        <line x1="${P}" y1="${P}" x2="${P}" y2="${H - P}" stroke="var(--text-muted)"/>
+        <text x="${P - 6}" y="${P + 4}" fill="var(--text-muted)" font-size="10" text-anchor="end">${(maxE * 100).toFixed(0)}%</text>
+        <text x="${P - 6}" y="${H - P}" fill="var(--text-muted)" font-size="10" text-anchor="end">0%</text>`;
+      trajs.forEach((t, i) => {
+        const path = t.series.map((pt, j) => {
+          const x = P + (j / Math.max(1, maxLen - 1)) * (W - 2 * P);
+          const y = H - P - (pt.epss / maxE) * (H - 2 * P);
+          return `${j === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(" ");
+        eSvg += `<path d="${path}" fill="none" stroke="${colors[i % colors.length]}" stroke-width="2.2"><title>${esc(t.signal_key)} · Δ7j ${fmtDelta(t.epss_delta_7d)}</title></path>`;
+      });
+      eSvg += `</svg><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px">` +
+        trajs.map((t, i) => `<span class="muted"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${colors[i % colors.length]};margin-right:4px"></span><strong class="mono">${esc(t.signal_key)}</strong> (${fmtPct(t.epss_score)})</span>`).join("") +
+        `</div>`;
+      document.getElementById("chartEpss").innerHTML = eSvg;
+    }
+
+    // Barres empilées 14 jours
+    const daily = data.daily_stacked || [];
+    const maxTot = Math.max(1, ...daily.map(d => d.total));
+    const BW = 860, BH = 220, BP = 36;
+    const step = (BW - 2 * BP) / Math.max(1, daily.length);
+    let dSvg = `<svg viewBox="0 0 ${BW} ${BH}" width="100%" style="max-height:230px">
+      <line x1="${BP}" y1="${BH - BP}" x2="${BW - BP}" y2="${BH - BP}" stroke="var(--text-muted)"/>`;
+    daily.forEach((d, idx) => {
+      const bx = BP + idx * step + 5;
+      const bw = Math.max(10, step - 10);
+      let yCur = BH - BP;
+      for (const [lvl, col] of [["Faible", "var(--fa)"], ["Surveillance", "var(--su)"], ["Émergent", "var(--em)"], ["Imminent", "var(--imm)"]]) {
+        const val = d[lvl] || 0;
+        if (!val) continue;
+        const h = (val / maxTot) * (BH - 2 * BP);
+        yCur -= h;
+        dSvg += `<rect x="${bx.toFixed(1)}" y="${yCur.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${col}"><title>${d.date} · ${lvl} : ${val}</title></rect>`;
+      }
+      dSvg += `<text x="${(bx + bw / 2).toFixed(1)}" y="${BH - BP + 14}" fill="var(--text-muted)" font-size="9.5" text-anchor="middle">${esc(d.date.slice(5))}</text>`;
+    });
+    dSvg += `</svg>`;
+    document.getElementById("chartDaily").innerHTML = dSvg;
+  }
+
+  function renderSignalsTable(list) {
+    const tbody = document.querySelector("#signalsTable tbody");
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="muted">Aucun signal ne correspond aux filtres.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = list.slice(0, 200).map(s => {
+      const tags = [];
+      if (s.is_pre_kev) tags.push(`<span class="tag tag-pre">Pré-KEV</span>`);
+      if (s.is_pre_certfr) tags.push(`<span class="tag tag-pre">Pré-CERT-FR</span>`);
+      if (s.is_pre_cve) tags.push(`<span class="tag tag-pre">Pré-CVE</span>`);
+      if (s.has_nuclei) tags.push(`<span class="tag tag-nuc">Nuclei</span>`);
+      if (s.has_active_exploitation) tags.push(`<span class="tag tag-nuc">Exploit. active</span>`);
+      if (s.reactivated_legacy) tags.push(`<span class="tag tag-nuc">Réactivée</span>`);
+      if (s.age_decay_applied) tags.push(`<span class="tag">Atténuée (${s.age_days}j)</span>`);
+      if (s.watchlist_match) tags.push(`<span class="tag tag-ok">Watchlist</span>`);
+      return `<tr style="cursor:pointer" data-sig="${esc(s.signal_key)}">
+        <td>${levelPill(s.level, s.score)}<div class="muted">Émerg. ${s.emergence_score} · Intr. ${s.intrinsic_score}</div></td>
+        <td><strong class="mono">${esc(s.signal_key)}</strong><div>${s.search_snippet || esc(s.title.slice(0, 110))}</div></td>
+        <td><strong>${esc(s.root_product || "—")}</strong><div class="muted">${esc(s.root_vendor || "—")} (${esc(s.attribution_source || "")})</div>${(s.downstream_vendors || []).length ? `<div class="muted">Aval : ${esc(s.downstream_vendors.join(", "))}</div>` : ""}</td>
+        <td>CVSS <strong>${esc(s.cvss_score ?? "n/a")}</strong><div class="muted">EPSS ${fmtPct(s.epss_score)}</div><div class="muted">Δ7j ${fmtDelta(s.epss_delta_7d)}</div></td>
+        <td>${tags.join("")}</td>
+        <td class="muted"><strong>${s.source_count}</strong> src<br>${esc((s.sources || []).slice(0, 3).join(", "))}</td>
+      </tr>`;
+    }).join("");
+    tbody.querySelectorAll("tr[data-sig]").forEach(tr => tr.onclick = () => openSignalDetail(tr.dataset.sig));
+  }
+
+  async function applySignalFilters() {
+    const q = document.getElementById("sigSearch").value.trim();
+    const level = document.getElementById("sigLevel").value;
+    const preKev = document.getElementById("fltPreKev").checked;
+    const preCert = document.getElementById("fltPreCert").checked;
+    const preCve = document.getElementById("fltPreCve").checked;
+    const react = document.getElementById("fltReact").checked;
+
+    if (!STATIC && (q || level || preKev || preCert || preCve || react)) {
+      const p = new URLSearchParams({ limit: "250" });
+      if (q) p.set("q", q);
+      if (level) p.set("level", level);
+      if (preKev) p.set("pre_kev", "true");
+      if (preCert) p.set("pre_certfr", "true");
+      if (preCve) p.set("pre_cve", "true");
+      if (react) p.set("reactivated", "true");
+      const res = await apiGet("/api/signals?" + p.toString());
+      renderSignalsTable(res.signals);
+      return;
+    }
+    const qlow = q.toLowerCase();
+    const filtered = state.signals.filter(s => {
+      if (level && s.level !== level) return false;
+      if (preKev && !s.is_pre_kev) return false;
+      if (preCert && !s.is_pre_certfr) return false;
+      if (preCve && !s.is_pre_cve) return false;
+      if (react && !s.reactivated_legacy) return false;
+      if (qlow) {
+        const hay = `${s.signal_key} ${s.title} ${s.summary} ${s.root_vendor} ${s.root_product} ${(s.downstream_vendors || []).join(" ")} ${(s.cwes || []).join(" ")}`.toLowerCase();
+        if (!hay.includes(qlow)) return false;
+      }
+      return true;
+    });
+    renderSignalsTable(filtered);
+  }
+
+  function renderDeltas() {
+    const dl = state.deltas || { summary: {} };
+    const lt = state.leadTimes || { summary: {}, comparisons: {}, earliest_source_ranking: [], examples: [] };
+    const el = document.getElementById("panel-deltas");
+    const compRows = Object.entries(lt.comparisons || {}).map(([k, v]) => {
+      const labels = {
+        first_vs_certfr: "1re source détectrice → CERT-FR",
+        first_vs_kev: "1re source détectrice → CISA KEV",
+        first_vs_nvd: "1re source détectrice → NVD",
+        enisa_vs_certfr: "ENISA EUVD → CERT-FR",
+        enisa_vs_kev: "ENISA EUVD → CISA KEV",
+        psirt_vs_nvd: "PSIRT éditeur → NVD",
+      };
+      return `<tr><td>${esc(labels[k] || k)}</td><td>${v.samples}</td><td>${v.median_hours != null ? v.median_hours + " h (" + v.median_days + " j)" : "n/a"}</td><td>${v.avg_hours != null ? v.avg_hours + " h" : "n/a"}</td></tr>`;
+    }).join("");
+
+    el.innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <h2>Delta depuis la collecte précédente</h2>
+          <p class="muted">Run actuel : <span class="mono">${esc(dl.current_run_id || "—")}</span> · Précédent : <span class="mono">${esc(dl.previous_run_id || "—")}</span></p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+            <span class="pill pill-su">+${dl.summary.new_count || 0} nouveaux</span>
+            <span class="pill pill-imm">${dl.summary.promoted_count || 0} promotions</span>
+            <span class="pill pill-em">${dl.summary.riser_count || 0} hausses de score</span>
+            <span class="pill pill-ok">${dl.summary.epss_jump_count || 0} sauts EPSS</span>
+          </div>
+          <h3>Nouveaux signaux</h3>
+          ${(dl.new_signals || []).length ? `<table><thead><tr><th>Signal</th><th>Niveau</th><th>Composant racine</th></tr></thead><tbody>${dl.new_signals.slice(0, 12).map(n => `<tr><td class="mono">${esc(n.signal_key)}</td><td>${levelPill(n.level, n.score)}</td><td>${esc(n.root_product || "—")}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">Aucun nouveau signal (ou première collecte initiale).</p>`}
+        </div>
+        <div class="card">
+          <h2>Délais d'avance réels entre autorités</h2>
+          <p class="muted">${lt.summary.signals_multi_source || 0} signaux observés sur ≥ 2 sources indépendantes.</p>
+          <table><thead><tr><th>Comparaison</th><th>Échantillon</th><th>Médiane</th><th>Moyenne</th></tr></thead><tbody>${compRows}</tbody></table>
+          <h3>Sources arrivant le plus souvent en premier</h3>
+          ${(lt.earliest_source_ranking || []).length ? `<table><thead><tr><th>Source</th><th>Premières détections</th></tr></thead><tbody>${lt.earliest_source_ranking.slice(0, 8).map(r => `<tr><td class="mono">${esc(r.source_id)}</td><td>${r.wins}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">En attente d'historique multi-sources.</p>`}
+        </div>
+      </div>`;
+  }
+
+  function renderClusters() {
+    const el = document.getElementById("panel-clusters");
+    const clTable = (rows) => rows.length
+      ? `<table><thead><tr><th>Nom</th><th>7j</th><th>30j</th><th>Imminents</th><th>Max</th><th>Vélocité</th></tr></thead><tbody>` +
+        rows.slice(0, 16).map(c => `<tr><td><strong>${esc(c.name)}</strong></td><td>${c.signal_count_7d}</td><td>${c.signal_count_30d}</td><td>${c.imminent_count}</td><td>${c.max_score}</td><td>${Number(c.velocity_ratio).toFixed(2)}</td></tr>`).join("") +
+        `</tbody></table>`
+      : `<p class="muted">Pas encore de cluster sur cette dimension.</p>`;
+
+    el.innerHTML = `
+      <div class="grid-2">
+        <div class="card"><h2>Clusters — Composants racines (CPE/PURL)</h2>${clTable(state.clustersRoot)}</div>
+        <div class="card"><h2>Clusters — Éditeurs impactés en aval</h2>${clTable(state.clustersDown)}</div>
+      </div>
+      <div class="card">
+        <h2>Watchlist (+10 pts sur les signaux correspondants)</h2>
+        ${STATIC ? `<p class="muted">Mode autonome lecture seule — modifiez la watchlist sur le serveur FastAPI.</p>` : `
+          <div class="filters">
+            <select id="wlKind"><option value="product">Produit</option><option value="vendor">Éditeur</option><option value="cve">CVE</option><option value="keyword">Mot-clé</option></select>
+            <input type="text" id="wlPattern" placeholder="ex. fortios, openssl, nginx">
+            <input type="text" id="wlLabel" placeholder="Libellé (optionnel)">
+            <button class="btn btn-primary" id="btnAddWl">Ajouter</button>
+          </div>`}
+        <table><thead><tr><th>Type</th><th>Motif</th><th>Libellé</th><th>Action</th></tr></thead><tbody>
+          ${state.watchlist.length ? state.watchlist.map(w => `<tr><td>${esc(w.kind)}</td><td class="mono">${esc(w.pattern)}</td><td>${esc(w.label)}</td><td>${STATIC ? "—" : `<button class="btn" data-del-wl="${w.id}">Supprimer</button>`}</td></tr>`).join("") : `<tr><td colspan="4" class="muted">Watchlist vide.</td></tr>`}
+        </tbody></table>
+      </div>`;
+    if (!STATIC) {
+      document.getElementById("btnAddWl").onclick = async () => {
+        const pattern = document.getElementById("wlPattern").value.trim();
+        if (!pattern) return;
+        await fetch("/api/watchlist", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: document.getElementById("wlKind").value, pattern, label: document.getElementById("wlLabel").value.trim() })
+        });
+        toast("Ajouté à la Watchlist (effectif à la prochaine collecte).");
+        loadAll();
+      };
+      el.querySelectorAll("button[data-del-wl]").forEach(btn => btn.onclick = async () => {
+        await fetch("/api/watchlist/" + btn.dataset.delWl, { method: "DELETE" });
+        toast("Supprimé de la Watchlist.");
+        loadAll();
+      });
+    }
+  }
+
+  function renderSources() {
+    const el = document.getElementById("panel-sources");
+    const rows = state.sources.map(s => {
+      const lr = s.last_run || {};
+      const cb = s.circuit_breaker || {};
+      const st = lr.cached_304 ? "CACHE" : (lr.status || "—").toUpperCase();
+      const pillCls = (st === "OK" || st === "CACHE") ? "pill-ok" : st === "ERROR" || st === "CIRCUIT_OPEN" ? "pill-imm" : "pill-fa";
+      return `<tr>
+        <td><strong>${esc(s.name)}</strong><div class="mono muted">${esc(s.source_id)} · ${esc(s.category)}</div></td>
+        <td><span class="pill ${pillCls}">${esc(st)}</span>${cb.state === "open" ? `<div class="muted" style="color:var(--imm)">Circuit ouvert</div>` : ""}</td>
+        <td>${esc(lr.http_status ?? "—")}</td>
+        <td>${esc(lr.items_fetched ?? 0)}</td>
+        <td>${lr.duration_ms != null ? lr.duration_ms + " ms" : "—"}</td>
+        <td class="muted">${esc(lr.error || "")}</td>
+        <td>${STATIC ? (s.enabled ? "Active" : "Off") : `<button class="btn" data-toggle-src="${esc(s.source_id)}" data-enabled="${s.enabled ? 1 : 0}">${s.enabled ? "Désactiver" : "Activer"}</button>`}</td>
+      </tr>`;
+    }).join("");
+    el.innerHTML = `<div class="card">
+      <h2>Catalogue déclaratif &amp; santé réseau (${state.sources.length} sources)</h2>
+      <div style="overflow-x:auto">
+        <table><thead><tr><th>Source</th><th>Statut</th><th>HTTP</th><th>Items</th><th>Latence</th><th>Détail / Erreur</th><th>État</th></tr></thead><tbody>${rows}</tbody></table>
+      </div>
+    </div>`;
+    if (!STATIC) {
+      el.querySelectorAll("button[data-toggle-src]").forEach(btn => btn.onclick = async () => {
+        const next = btn.dataset.enabled !== "1";
+        await fetch("/api/sources/" + btn.dataset.toggleSrc, {
+          method: "PATCH", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled: next, reset_circuit_breaker: next })
+        });
+        toast(`Source ${btn.dataset.toggleSrc} ${next ? "activée" : "désactivée"}.`);
+        loadAll();
+      });
+    }
+  }
+
+  async function openSignalDetail(key) {
+    let s = state.signals.find(x => x.signal_key === key);
+    if (!STATIC) {
+      try { s = await apiGet("/api/signals/" + encodeURIComponent(key)); } catch (_) {}
+    }
+    if (!s) return;
+    const bd = s.score_breakdown || {};
+    const dims = [
+      ["EPSS / Δ7j", bd.epss || 0, 24],
+      ["Avance pré-NVD/CERT", bd.lead_time || 0, 16],
+      ["Pré-CVE", bd.pre_cve || 0, 12],
+      ["Convergence", bd.convergence || 0, 18],
+      ["Armement / SSVC", bd.weaponization || 0, 20],
+      ["Surface / CWE", bd.surface_cwe || 0, 14],
+      ["Cluster / Rafale", bd.cluster || 0, 12],
+      ["Watchlist", bd.watchlist || 0, 10],
+    ];
+    const body = document.getElementById("signalModalBody");
+    body.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+        <div>
+          <div class="mono muted">${esc(s.signal_key)} · Attribution : ${esc(s.attribution_source || "—")}</div>
+          <h2 style="margin:4px 0 6px">${esc(s.title)}</h2>
+          ${levelPill(s.level, s.score)}
+          ${s.is_pre_kev ? `<span class="pill pill-em">Pré-KEV</span>` : ""}
+          ${s.is_pre_certfr ? `<span class="pill pill-em">Pré-CERT-FR</span>` : ""}
+          ${s.reactivated_legacy ? `<span class="pill pill-imm">Ancienne CVE réactivée</span>` : ""}
+          ${s.age_decay_applied ? `<span class="pill pill-fa">Décroissance temporelle (${s.age_days}j)</span>` : ""}
+        </div>
+        <button class="btn" id="closeModalBtn">✕ Fermer</button>
+      </div>
+      <p style="margin-top:12px">${esc(s.summary || "Aucun résumé détaillé.")}</p>
+      <div class="dim-grid">
+        <div class="guide-box"><h4>Composant racine</h4><div><strong>${esc(s.root_vendor || "—")} / ${esc(s.root_product || "—")}</strong></div><div class="mono muted">${esc(s.root_purl || s.root_cpe || "Aucun CPE/PURL")}</div></div>
+        <div class="guide-box"><h4>Éditeurs impactés en aval</h4><div>${esc((s.downstream_vendors || []).join(", ") || "Aucun relais aval distinct")}</div></div>
+        <div class="guide-box"><h4>Métriques exploitabilité</h4><div>CVSS : <strong>${esc(s.cvss_score ?? "n/a")}</strong> · EPSS : <strong>${fmtPct(s.epss_score)}</strong></div><div class="muted">Δ7j : ${fmtDelta(s.epss_delta_7d)} · Δ30j : ${fmtDelta(s.epss_delta_30d)}</div></div>
+      </div>
+      <h3>Décomposition du score (0–100)</h3>
+      <div class="dim-grid">
+        ${dims.map(([lbl, v, max]) => `<div><div style="display:flex;justify-content:space-between;font-size:12px"><span>${esc(lbl)}</span><strong>${v}/${max}</strong></div><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, Math.round((v / max) * 100))}%"></div></div></div>`).join("")}
+      </div>
+      <h3>Justifications</h3>
+      <ul>${(bd.reasons || ["Score standard"]).map(r => `<li>${esc(r)}</li>`).join("")}</ul>
+      <h3>Sources observées (${(s.sources || []).length})</h3>
+      <div class="mono muted">${esc((s.sources || []).join(", "))}</div>
+      ${(s.timeline || []).length ? `<h3>Timeline des détections</h3><table><thead><tr><th>Source</th><th>Catégorie</th><th>Date publiée</th><th>Première vue</th></tr></thead><tbody>${s.timeline.map(t => `<tr><td class="mono">${esc(t.source_id)}</td><td>${esc(t.source_category)}</td><td class="mono">${esc(t.published_at || "—")}</td><td class="mono">${esc(t.first_seen_at || "—")}</td></tr>`).join("")}</tbody></table>` : ""}
+    `;
+    document.getElementById("signalModal").classList.add("open");
+    document.getElementById("closeModalBtn").onclick = () => document.getElementById("signalModal").classList.remove("open");
+  }
+
+  // Wiring
+  document.querySelectorAll(".tab").forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+      tab.classList.add("active");
+      document.getElementById("panel-" + tab.dataset.tab).classList.add("active");
+    };
+  });
+  document.getElementById("btnTheme").onclick = () => {
+    const html = document.documentElement;
+    html.dataset.theme = html.dataset.theme === "dark" ? "light" : "dark";
+  };
+  document.getElementById("modeRootBtn").onclick = () => { state.analyticsMode = "root"; renderAnalytics(); };
+  document.getElementById("modeDownBtn").onclick = () => { state.analyticsMode = "downstream"; renderAnalytics(); };
+  document.getElementById("btnFilterApply").onclick = applySignalFilters;
+  document.getElementById("sigSearch").addEventListener("keydown", e => { if (e.key === "Enter") applySignalFilters(); });
+  document.getElementById("signalModal").onclick = e => { if (e.target.id === "signalModal") e.target.classList.remove("open"); };
+  document.getElementById("btnCollect").onclick = async () => {
+    toast("Collecte asynchrone en cours…");
+    try {
+      const r = await fetch("/api/collect", { method: "POST" });
+      const data = await r.json();
+      toast(`Collecte terminée : ${data.sources_ok}/${data.sources_total} OK en ${(data.duration_ms / 1000).toFixed(1)} s`);
+      loadAll();
+    } catch (err) {
+      toast("Erreur collecte : " + err.message);
+    }
+  };
+
+  loadAll().catch(err => {
+    document.getElementById("lastRunLabel").textContent = "Erreur : " + err.message;
+  });
+})();
+</script>
+</body>
+</html>

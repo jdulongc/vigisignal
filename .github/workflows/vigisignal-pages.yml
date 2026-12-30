@@ -1,0 +1,66 @@
+name: VigiSignal v2 — Collecte & GitHub Pages
+
+on:
+  schedule:
+    # Exécution automatique gratuite toutes les 6 heures
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "vigisignal-pages"
+  cancel-in-progress: true
+
+jobs:
+  collect-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Configurer Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+
+      - name: Restaurer l'historique SQLite (snapshots, cache ETag, déduplication alertes)
+        uses: actions/cache@v4
+        with:
+          path: data/vigisignal.db*
+          key: vigisignal-db-${{ github.run_id }}
+          restore-keys: |
+            vigisignal-db-
+
+      - name: Lancer la collecte asynchrone multi-sources
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -m app.cli collect
+
+      - name: Diffuser les alertes webhooks dédupliquées (optionnel)
+        env:
+          VIGISIGNAL_SLACK_WEBHOOK: ${{ secrets.VIGISIGNAL_SLACK_WEBHOOK }}
+          VIGISIGNAL_TEAMS_WEBHOOK: ${{ secrets.VIGISIGNAL_TEAMS_WEBHOOK }}
+          VIGISIGNAL_DISCORD_WEBHOOK: ${{ secrets.VIGISIGNAL_DISCORD_WEBHOOK }}
+          VIGISIGNAL_GENERIC_WEBHOOK: ${{ secrets.VIGISIGNAL_GENERIC_WEBHOOK }}
+        run: python3 -m app.cli alert --min-score 70
+
+      - name: Générer les artefacts autonomes (HTML offline, Markdown, PDF, RSS)
+        run: python3 -m app.cli export-static --output dist/
+
+      - name: Préparer l'artefact GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/
+
+      - name: Publier sur GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
