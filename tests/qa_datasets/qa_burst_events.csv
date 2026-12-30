@@ -1,0 +1,132 @@
+scenario_group,cve_id,source_id,title,summary,published_at,cvss_score,cwe,root_component,epss_score,epss_delta_7d
+QA-NOISE-UNKNOWN,CVE-2026-97009,cvelist_v5,Unattributed generic issue #9,Minor maintenance note,2026-12-29T09:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98048,cvelist_v5,WordPress plugin update #48,Routine CMS plugin permission fix,2026-12-30T00:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98044,cvelist_v5,WordPress plugin update #44,Routine CMS plugin permission fix,2026-12-26T20:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97037,cvelist_v5,Unattributed generic issue #37,Minor maintenance note,2026-12-29T13:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98038,cvelist_v5,WordPress plugin update #38,Routine CMS plugin permission fix,2026-12-27T14:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98054,cvelist_v5,WordPress plugin update #54,Routine CMS plugin permission fix,2026-12-29T06:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-BURST-RARE,CVE-2026-95002,fortinet_psirt,acme_edge_vpn auth bypass #2,Unauthenticated RCE in SSL-VPN gateway,"Tue, 29 Dec 2026 14:30:00 GMT",9.8,CWE-78,acme_edge_vpn,0.48,0.21
+QA-LEGIT-BASELINE,CVE-2026-98029,cvelist_v5,WordPress plugin update #29,Routine CMS plugin permission fix,2026-12-25T05:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97027,cvelist_v5,Unattributed generic issue #27,Minor maintenance note,2026-12-29T03:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98003,cvelist_v5,WordPress plugin update #3,Routine CMS plugin permission fix,2026-12-27T03:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-SLOW-BURN,CVE-2026-96002,oss_security,libsecure_tls parser flaw #2,Progressive memory safety findings,2026-12-10T10:00:00+0000,7.8,CWE-787,libsecure_tls,0.24,0.07
+QA-NOISE-UNKNOWN,CVE-2026-97004,cvelist_v5,Unattributed generic issue #4,Minor maintenance note,2026-12-29T04:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98026,cvelist_v5,WordPress plugin update #26,Routine CMS plugin permission fix,2026-12-29T02:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98055,cvelist_v5,WordPress plugin update #55,Routine CMS plugin permission fix,2026-12-30T07:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98070,cvelist_v5,WordPress plugin update #70,Routine CMS plugin permission fix,2026-12-24T22:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-BURST-RARE,CVE-2026-95003,fortinet_psirt,acme_edge_vpn auth bypass #3,Unauthenticated RCE in SSL-VPN gateway,2026-12-30T03:00:00+0900,9.8,CWE-78,acme_edge_vpn,0.48,0.21
+QA-NOISE-UNKNOWN,CVE-2026-97014,cvelist_v5,Unattributed generic issue #14,Minor maintenance note,2026-12-29T14:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98052,cvelist_v5,WordPress plugin update #52,Routine CMS plugin permission fix,2026-12-27T04:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97035,cvelist_v5,Unattributed generic issue #35,Minor maintenance note,2026-12-29T11:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98028,cvelist_v5,WordPress plugin update #28,Routine CMS plugin permission fix,2026-12-24T04:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97018,cvelist_v5,Unattributed generic issue #18,Minor maintenance note,2026-12-29T18:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97040,cvelist_v5,Unattributed generic issue #40,Minor maintenance note,2026-12-29T16:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97019,cvelist_v5,Unattributed generic issue #19,Minor maintenance note,2026-12-29T19:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98069,cvelist_v5,WordPress plugin update #69,Routine CMS plugin permission fix,2026-12-30T21:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98046,cvelist_v5,WordPress plugin update #46,Routine CMS plugin permission fix,2026-12-28T22:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98041,cvelist_v5,WordPress plugin update #41,Routine CMS plugin permission fix,2026-12-30T17:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97006,cvelist_v5,Unattributed generic issue #6,Minor maintenance note,2026-12-29T06:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-DEGRADED,CVE-2026-99102,CISA_KEV,Null-safe record,,2027-02-01T00:00:00Z,invalid,787,nginx,-0.5,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97020,cvelist_v5,Unattributed generic issue #20,Minor maintenance note,2026-12-29T20:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98050,cvelist_v5,WordPress plugin update #50,Routine CMS plugin permission fix,2026-12-25T02:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98011,cvelist_v5,WordPress plugin update #11,Routine CMS plugin permission fix,2026-12-28T11:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98014,cvelist_v5,WordPress plugin update #14,Routine CMS plugin permission fix,2026-12-24T14:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-BURST-RARE,CVE-2026-95003,fortinet_psirt,acme_edge_vpn auth bypass #3,Unauthenticated RCE in SSL-VPN gateway,2026-12-30T03:00:00+0900,9.8,CWE-78,acme_edge_vpn,0.48,0.21
+QA-NOISE-UNKNOWN,CVE-2026-97024,cvelist_v5,Unattributed generic issue #24,Minor maintenance note,2026-12-29T00:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98056,cvelist_v5,WordPress plugin update #56,Routine CMS plugin permission fix,2026-12-24T08:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98043,cvelist_v5,WordPress plugin update #43,Routine CMS plugin permission fix,2026-12-25T19:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97002,cvelist_v5,Unattributed generic issue #2,Minor maintenance note,2026-12-29T02:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98053,cvelist_v5,WordPress plugin update #53,Routine CMS plugin permission fix,2026-12-28T05:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97039,cvelist_v5,Unattributed generic issue #39,Minor maintenance note,2026-12-29T15:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98075,cvelist_v5,WordPress plugin update #75,Routine CMS plugin permission fix,2026-12-29T03:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98008,cvelist_v5,WordPress plugin update #8,Routine CMS plugin permission fix,2026-12-25T08:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97038,cvelist_v5,Unattributed generic issue #38,Minor maintenance note,2026-12-29T14:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98024,cvelist_v5,WordPress plugin update #24,Routine CMS plugin permission fix,2026-12-27T00:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97022,cvelist_v5,Unattributed generic issue #22,Minor maintenance note,2026-12-29T22:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98004,cvelist_v5,WordPress plugin update #4,Routine CMS plugin permission fix,2026-12-28T04:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98007,cvelist_v5,WordPress plugin update #7,Routine CMS plugin permission fix,2026-12-24T07:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97026,cvelist_v5,Unattributed generic issue #26,Minor maintenance note,2026-12-29T02:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98063,cvelist_v5,WordPress plugin update #63,Routine CMS plugin permission fix,2026-12-24T15:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97029,cvelist_v5,Unattributed generic issue #29,Minor maintenance note,2026-12-29T05:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98036,cvelist_v5,WordPress plugin update #36,Routine CMS plugin permission fix,2026-12-25T12:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98030,cvelist_v5,WordPress plugin update #30,Routine CMS plugin permission fix,2026-12-26T06:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98009,cvelist_v5,WordPress plugin update #9,Routine CMS plugin permission fix,2026-12-26T09:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97030,cvelist_v5,Unattributed generic issue #30,Minor maintenance note,2026-12-29T06:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98035,cvelist_v5,WordPress plugin update #35,Routine CMS plugin permission fix,2026-12-24T11:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97010,cvelist_v5,Unattributed generic issue #10,Minor maintenance note,2026-12-29T10:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98047,cvelist_v5,WordPress plugin update #47,Routine CMS plugin permission fix,2026-12-29T23:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98013,cvelist_v5,WordPress plugin update #13,Routine CMS plugin permission fix,2026-12-30T13:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97011,cvelist_v5,Unattributed generic issue #11,Minor maintenance note,2026-12-29T11:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98049,cvelist_v5,WordPress plugin update #49,Routine CMS plugin permission fix,2026-12-24T01:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97028,cvelist_v5,Unattributed generic issue #28,Minor maintenance note,2026-12-29T04:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98058,cvelist_v5,WordPress plugin update #58,Routine CMS plugin permission fix,2026-12-26T10:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98073,cvelist_v5,WordPress plugin update #73,Routine CMS plugin permission fix,2026-12-27T01:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98021,cvelist_v5,WordPress plugin update #21,Routine CMS plugin permission fix,2026-12-24T21:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98032,cvelist_v5,WordPress plugin update #32,Routine CMS plugin permission fix,2026-12-28T08:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98015,cvelist_v5,WordPress plugin update #15,Routine CMS plugin permission fix,2026-12-25T15:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98022,cvelist_v5,WordPress plugin update #22,Routine CMS plugin permission fix,2026-12-25T22:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98020,cvelist_v5,WordPress plugin update #20,Routine CMS plugin permission fix,2026-12-30T20:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98059,cvelist_v5,WordPress plugin update #59,Routine CMS plugin permission fix,2026-12-27T11:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98027,cvelist_v5,WordPress plugin update #27,Routine CMS plugin permission fix,2026-12-30T03:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-SLOW-BURN,CVE-2026-96001,oss_security,libsecure_tls parser flaw #1,Progressive memory safety findings,2026-12-05T10:00:00Z,7.8,CWE-787,libsecure_tls,0.24,0.07
+QA-NOISE-UNKNOWN,CVE-2026-97012,cvelist_v5,Unattributed generic issue #12,Minor maintenance note,2026-12-29T12:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97034,cvelist_v5,Unattributed generic issue #34,Minor maintenance note,2026-12-29T10:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97025,cvelist_v5,Unattributed generic issue #25,Minor maintenance note,2026-12-29T01:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-DEGRADED,CVE-2026-99101,nvd_api,,,not-a-date,,NVD-CWE-Other,,35.0,
+QA-SLOW-BURN,CVE-2026-96003,oss_security,libsecure_tls parser flaw #3,Progressive memory safety findings,2026-12-15T19:00:00+0900,7.8,CWE-787,libsecure_tls,0.24,0.07
+QA-LEGIT-BASELINE,CVE-2026-98033,cvelist_v5,WordPress plugin update #33,Routine CMS plugin permission fix,2026-12-29T09:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97003,cvelist_v5,Unattributed generic issue #3,Minor maintenance note,2026-12-29T03:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98016,cvelist_v5,WordPress plugin update #16,Routine CMS plugin permission fix,2026-12-26T16:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98006,cvelist_v5,WordPress plugin update #6,Routine CMS plugin permission fix,2026-12-30T06:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-BURST-RARE,CVE-2026-95006,fortinet_psirt,acme_edge_vpn auth bypass #6,Unauthenticated RCE in SSL-VPN gateway,2026-12-30T09:45:00Z,9.8,CWE-78,acme_edge_vpn,0.48,0.21
+QA-NOISE-UNKNOWN,CVE-2026-97021,cvelist_v5,Unattributed generic issue #21,Minor maintenance note,2026-12-29T21:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98057,cvelist_v5,WordPress plugin update #57,Routine CMS plugin permission fix,2026-12-25T09:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97032,cvelist_v5,Unattributed generic issue #32,Minor maintenance note,2026-12-29T08:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97033,cvelist_v5,Unattributed generic issue #33,Minor maintenance note,2026-12-29T09:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-SLOW-BURN,CVE-2026-96005,oss_security,libsecure_tls parser flaw #5,Progressive memory safety findings,2026-12-26T12:00:00Z,7.8,CWE-787,libsecure_tls,0.24,0.07
+QA-NOISE-UNKNOWN,CVE-2026-97036,cvelist_v5,Unattributed generic issue #36,Minor maintenance note,2026-12-29T12:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98061,cvelist_v5,WordPress plugin update #61,Routine CMS plugin permission fix,2026-12-29T13:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98071,cvelist_v5,WordPress plugin update #71,Routine CMS plugin permission fix,2026-12-25T23:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98040,cvelist_v5,WordPress plugin update #40,Routine CMS plugin permission fix,2026-12-29T16:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98060,cvelist_v5,WordPress plugin update #60,Routine CMS plugin permission fix,2026-12-28T12:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97007,cvelist_v5,Unattributed generic issue #7,Minor maintenance note,2026-12-29T07:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98045,cvelist_v5,WordPress plugin update #45,Routine CMS plugin permission fix,2026-12-27T21:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97031,cvelist_v5,Unattributed generic issue #31,Minor maintenance note,2026-12-29T07:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98064,cvelist_v5,WordPress plugin update #64,Routine CMS plugin permission fix,2026-12-25T16:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98051,cvelist_v5,WordPress plugin update #51,Routine CMS plugin permission fix,2026-12-26T03:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97008,cvelist_v5,Unattributed generic issue #8,Minor maintenance note,2026-12-29T08:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-BURST-RARE,CVE-2026-95001,fortinet_psirt,acme_edge_vpn auth bypass #1,Unauthenticated RCE in SSL-VPN gateway,2026-12-29T08:00:00Z,9.8,CWE-78,acme_edge_vpn,0.48,0.21
+QA-NOISE-UNKNOWN,CVE-2026-97023,cvelist_v5,Unattributed generic issue #23,Minor maintenance note,2026-12-29T23:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98065,cvelist_v5,WordPress plugin update #65,Routine CMS plugin permission fix,2026-12-26T17:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98005,cvelist_v5,WordPress plugin update #5,Routine CMS plugin permission fix,2026-12-29T05:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98074,cvelist_v5,WordPress plugin update #74,Routine CMS plugin permission fix,2026-12-28T02:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98001,cvelist_v5,WordPress plugin update #1,Routine CMS plugin permission fix,2026-12-25T01:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98067,cvelist_v5,WordPress plugin update #67,Routine CMS plugin permission fix,2026-12-28T19:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98037,cvelist_v5,WordPress plugin update #37,Routine CMS plugin permission fix,2026-12-26T13:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98031,cvelist_v5,WordPress plugin update #31,Routine CMS plugin permission fix,2026-12-27T07:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98039,cvelist_v5,WordPress plugin update #39,Routine CMS plugin permission fix,2026-12-28T15:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97013,cvelist_v5,Unattributed generic issue #13,Minor maintenance note,2026-12-29T13:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98019,cvelist_v5,WordPress plugin update #19,Routine CMS plugin permission fix,2026-12-29T19:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98068,cvelist_v5,WordPress plugin update #68,Routine CMS plugin permission fix,2026-12-29T20:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98025,cvelist_v5,WordPress plugin update #25,Routine CMS plugin permission fix,2026-12-28T01:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98012,cvelist_v5,WordPress plugin update #12,Routine CMS plugin permission fix,2026-12-29T12:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97017,cvelist_v5,Unattributed generic issue #17,Minor maintenance note,2026-12-29T17:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97015,cvelist_v5,Unattributed generic issue #15,Minor maintenance note,2026-12-29T15:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98066,cvelist_v5,WordPress plugin update #66,Routine CMS plugin permission fix,2026-12-27T18:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-BURST-RARE,CVE-2026-95004,fortinet_psirt,acme_edge_vpn auth bypass #4,Unauthenticated RCE in SSL-VPN gateway,2026-12-29T20:00:00-0500,9.8,CWE-78,acme_edge_vpn,0.48,0.21
+QA-BURST-RARE,CVE-2026-95005,fortinet_psirt,acme_edge_vpn auth bypass #5,Unauthenticated RCE in SSL-VPN gateway,2026-12-30T06:15:00Z,9.8,CWE-78,acme_edge_vpn,0.48,0.21
+QA-LEGIT-BASELINE,CVE-2026-98002,cvelist_v5,WordPress plugin update #2,Routine CMS plugin permission fix,2026-12-26T02:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98023,cvelist_v5,WordPress plugin update #23,Routine CMS plugin permission fix,2026-12-26T23:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-SLOW-BURN,CVE-2026-96004,oss_security,libsecure_tls parser flaw #4,Progressive memory safety findings,2026-12-20T05:00:00-0500,7.8,CWE-787,libsecure_tls,0.24,0.07
+QA-LEGIT-BASELINE,CVE-2026-98017,cvelist_v5,WordPress plugin update #17,Routine CMS plugin permission fix,2026-12-27T17:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98062,cvelist_v5,WordPress plugin update #62,Routine CMS plugin permission fix,2026-12-30T14:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98072,cvelist_v5,WordPress plugin update #72,Routine CMS plugin permission fix,2026-12-26T00:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98034,cvelist_v5,WordPress plugin update #34,Routine CMS plugin permission fix,2026-12-30T10:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97001,cvelist_v5,Unattributed generic issue #1,Minor maintenance note,2026-12-29T01:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-LEGIT-BASELINE,CVE-2026-98042,cvelist_v5,WordPress plugin update #42,Routine CMS plugin permission fix,2026-12-24T18:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-NOISE-UNKNOWN,CVE-2026-97005,cvelist_v5,Unattributed generic issue #5,Minor maintenance note,2026-12-29T05:15:00Z,5.3,,Inconnu,0.004,0.0
+QA-DEGRADED,,fortinet_psirt,Bulletin with CVE‑2026‑99103,Non-breaking hyphen test,2026-12-29T11:00:00Z,7.5,,Fortinet,,
+QA-LEGIT-BASELINE,CVE-2026-98010,cvelist_v5,WordPress plugin update #10,Routine CMS plugin permission fix,2026-12-27T10:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-LEGIT-BASELINE,CVE-2026-98018,cvelist_v5,WordPress plugin update #18,Routine CMS plugin permission fix,2026-12-28T18:00:00Z,6.1,CWE-862,WordPress,0.002,0.0
+QA-BURST-RARE,CVE-2026-95001,fortinet_psirt,acme_edge_vpn auth bypass #1,Unauthenticated RCE in SSL-VPN gateway,2026-12-29T08:00:00Z,9.8,CWE-78,acme_edge_vpn,0.48,0.21
+QA-NOISE-UNKNOWN,CVE-2026-97016,cvelist_v5,Unattributed generic issue #16,Minor maintenance note,2026-12-29T16:15:00Z,5.3,,Inconnu,0.004,0.0

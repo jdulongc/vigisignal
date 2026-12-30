@@ -1,0 +1,600 @@
+{
+  "schema_version": "2.0",
+  "description": "Jeu de données synthétiques QA Sécurité — Scoring & Alerting VigiSignal v2 (4 catégories : vrais positifs, bruit de fond, données dégradées, non-régression S1–S8).",
+  "reference_now": "2026-12-30T12:00:00Z",
+  "scenarios": [
+    {
+      "id": "QA-TP-01",
+      "category": "1_vrais_signaux_faibles",
+      "objective": "Signal faible clair et isolé (passerelle VPN pré-auth RCE, EPSS en accélération, Nuclei, SSVC, pré-KEV/pré-NVD/pré-CERT-FR) : doit déclencher une alerte Imminent.",
+      "input": {
+        "cve_id": "CVE-2026-99001",
+        "title": "Pre-auth RCE in edge SSL-VPN gateway",
+        "summary": "Unauthenticated remote code execution via command injection on management interface.",
+        "sources": ["zdi_published", "fortinet_psirt", "enisa_euvd", "nuclei_templates"],
+        "downstream_vendors": ["Cisco", "Palo Alto Networks"],
+        "in_kev": false,
+        "in_certfr": false,
+        "nvd_fresh": true,
+        "nvd_status": "Received",
+        "cvss_score": 9.8,
+        "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+        "epss_score": 0.55,
+        "epss_delta_7d": 0.20,
+        "epss_delta_30d": 0.36,
+        "ssvc": {"exploitation": "poc", "automatable": "yes", "technical_impact": "total"},
+        "cwes": ["CWE-78"],
+        "has_poc": true,
+        "has_nuclei": true,
+        "recent_weapon_activity": true,
+        "root_component_name": "acme-vpn-gateway",
+        "cluster_count_7d": 3,
+        "cluster_count_30d": 3,
+        "cluster_baseline_median_7d": 0.0,
+        "cluster_baseline_mad_7d": 1.0,
+        "first_published_at": "2026-12-28T08:00:00Z"
+      },
+      "expected": {
+        "min_score": 70,
+        "levels": ["Imminent"],
+        "is_pre_kev": true,
+        "is_pre_nvd": true,
+        "is_pre_certfr": true,
+        "alert_triggered": true,
+        "alert_threshold": 70
+      }
+    },
+    {
+      "id": "QA-TP-02",
+      "category": "1_vrais_signaux_faibles",
+      "objective": "Signal lent / diffus (slow burn sur 25 jours, tendance 30j + hausse EPSS progressive pré-KEV) : doit déclencher une alerte Émergent.",
+      "input": {
+        "cve_id": "CVE-2026-99002",
+        "title": "Authentication bypass in embedded TLS daemon",
+        "summary": "Repeated advisories across 25 days showing progressive exploitation interest.",
+        "sources": ["oss_security", "enisa_euvd", "fortinet_psirt"],
+        "downstream_vendors": ["Fortinet"],
+        "in_kev": false,
+        "in_certfr": false,
+        "nvd_fresh": true,
+        "nvd_status": "Awaiting Analysis",
+        "cvss_score": 8.1,
+        "epss_score": 0.35,
+        "epss_delta_7d": 0.06,
+        "epss_delta_30d": 0.28,
+        "ssvc": {"exploitation": "poc", "automatable": "yes"},
+        "cwes": ["CWE-287"],
+        "has_poc": true,
+        "root_component_name": "libsecure_tls",
+        "cluster_count_7d": 1,
+        "cluster_count_30d": 5,
+        "cluster_baseline_median_7d": 0.0,
+        "cluster_baseline_mad_7d": 1.0,
+        "first_published_at": "2026-12-05T10:00:00Z"
+      },
+      "expected": {
+        "min_score": 55,
+        "levels": ["Émergent", "Imminent"],
+        "min_breakdown": {"cluster": 3},
+        "is_pre_kev": true,
+        "alert_triggered": true,
+        "alert_threshold": 48
+      }
+    },
+    {
+      "id": "QA-TP-03",
+      "category": "1_vrais_signaux_faibles",
+      "objective": "Avis pré-CVE ZDI pré-correctif critique sur VPN avec PoC chercheur et correspondance Watchlist : doit déclencher une alerte Émergent.",
+      "input": {
+        "cve_id": null,
+        "title": "ZDI-CAN-26999: Pre-auth RCE in enterprise SSL-VPN appliance",
+        "summary": "Zero-day vulnerability reported with working PoC awaiting vendor patch.",
+        "sources": ["zdi_upcoming", "fortinet_psirt"],
+        "downstream_vendors": [],
+        "in_kev": false,
+        "in_certfr": false,
+        "nvd_fresh": true,
+        "nvd_status": null,
+        "cvss_score": 9.8,
+        "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "epss_score": null,
+        "ssvc": {"exploitation": "poc", "automatable": "yes"},
+        "cwes": ["CWE-78"],
+        "has_poc": true,
+        "watchlist_match": true,
+        "root_component_name": "fortios",
+        "first_published_at": "2026-12-29T18:00:00Z"
+      },
+      "expected": {
+        "min_score": 48,
+        "levels": ["Émergent", "Imminent"],
+        "is_pre_cve": true,
+        "exact_breakdown": {"pre_cve": 12},
+        "alert_triggered": true,
+        "alert_threshold": 48
+      }
+    },
+    {
+      "id": "QA-FP-01",
+      "category": "2_bruit_de_fond",
+      "objective": "Pic légitime type Patch Tuesday / WordPress (80 CVE/7j vs médiane 75) sans EPSS ni PoC : doit rester Faible et sans alerte.",
+      "input": {
+        "cve_id": "CVE-2026-88001",
+        "title": "WordPress plugin minor permission check issue",
+        "summary": "Routine plugin advisory published in weekly batch.",
+        "sources": ["cvelist_v5", "nvd_api"],
+        "downstream_vendors": [],
+        "in_kev": false,
+        "in_certfr": true,
+        "nvd_fresh": true,
+        "nvd_status": "Received",
+        "cvss_score": 6.5,
+        "epss_score": 0.002,
+        "epss_delta_7d": 0.0,
+        "cwes": ["CWE-862"],
+        "root_component_name": "WordPress",
+        "cluster_count_7d": 80,
+        "cluster_count_30d": 310,
+        "cluster_baseline_median_7d": 75.0,
+        "cluster_baseline_mad_7d": 10.0,
+        "first_published_at": "2026-12-29T12:00:00Z"
+      },
+      "expected": {
+        "max_score": 27,
+        "levels": ["Faible"],
+        "exact_breakdown": {"cluster": 0},
+        "alert_triggered": false,
+        "alert_threshold": 48
+      }
+    },
+    {
+      "id": "QA-FP-02",
+      "category": "2_bruit_de_fond",
+      "objective": "Cycle normal de backports distros Linux (Red Hat, Ubuntu, Debian) sur ancienne CVE sans réactivation : aucune alerte et convergence 1 seule org.",
+      "input": {
+        "cve_id": "CVE-2021-3156",
+        "title": "sudo heap-based buffer overflow backport advisory",
+        "summary": "Distribution maintenance rebuild for legacy LTS branch.",
+        "sources": ["redhat_cve", "ubuntu_usn", "debian_dsa"],
+        "downstream_vendors": ["Red Hat", "Canonical", "Debian"],
+        "in_kev": false,
+        "in_certfr": true,
+        "nvd_fresh": true,
+        "nvd_status": "Analyzed",
+        "cvss_score": 7.8,
+        "epss_score": 0.15,
+        "epss_delta_7d": 0.0,
+        "epss_delta_30d": 0.0,
+        "cwes": ["CWE-787"],
+        "root_component_name": "sudo",
+        "first_published_at": "2021-01-26T00:00:00Z"
+      },
+      "expected": {
+        "max_score": 44,
+        "levels": ["Faible", "Surveillance"],
+        "independent_org_count": 1,
+        "exact_breakdown": {"convergence": 0},
+        "age_decay_applied": true,
+        "alert_triggered": false,
+        "alert_threshold": 48
+      }
+    },
+    {
+      "id": "QA-FP-03",
+      "category": "2_bruit_de_fond",
+      "objective": "Événement proche d'un signal faible mais bénin isolé (« Microsoft Edge » + négation RCE sans CVE) : doit rester Faible sans alerte.",
+      "input": {
+        "cve_id": null,
+        "title": "Microsoft Edge security update",
+        "summary": "This routine update does not allow remote code execution and requires local access.",
+        "sources": ["certfr_avis", "certfr_alertes"],
+        "downstream_vendors": [],
+        "in_kev": false,
+        "in_certfr": true,
+        "nvd_fresh": true,
+        "nvd_status": null,
+        "cvss_score": null,
+        "epss_score": null,
+        "first_published_at": "2026-12-29T09:00:00Z"
+      },
+      "expected": {
+        "max_score": 27,
+        "levels": ["Faible"],
+        "is_pre_cve": false,
+        "exact_breakdown": {"pre_cve": 0, "surface_cwe": 0, "convergence": 0},
+        "alert_triggered": false,
+        "alert_threshold": 48
+      }
+    },
+    {
+      "id": "QA-EDGE-01",
+      "category": "3_donnees_degradees",
+      "objective": "Champs manquants, None, EPSS en pourcentage (35.0) et date invalide : aucune exception, rejet EPSS hors bornes et CWE-787 conservé.",
+      "input": {
+        "cve_id": "CVE-2026-77001",
+        "title": "Degraded payload test",
+        "summary": null,
+        "sources": ["nvd_api", null, ""],
+        "downstream_vendors": [],
+        "in_kev": false,
+        "in_certfr": false,
+        "nvd_fresh": true,
+        "nvd_status": "Analyzed",
+        "cvss_score": null,
+        "epss_score": 35.0,
+        "ssvc": null,
+        "cwes": [null, "787", "NVD-CWE-Other"],
+        "first_published_at": "not-a-valid-date"
+      },
+      "expected": {
+        "no_crash": true,
+        "exact_breakdown": {"epss": 0, "surface_cwe": 4},
+        "min_metrics": {"invalid_epss": 1, "date_parse_failures": 1}
+      }
+    },
+    {
+      "id": "QA-EDGE-02",
+      "category": "3_donnees_degradees",
+      "objective": "Doublons exacts et variantes de casse/espaces sur source_id : ne doit compter qu'une seule organisation.",
+      "input": {
+        "cve_id": "CVE-2026-77002",
+        "title": "Duplicate sources resilience",
+        "summary": "Same issuer repeated with case variations.",
+        "sources": ["cisa_kev", "CISA_KEV", " cisa_kev "],
+        "downstream_vendors": [],
+        "in_kev": true,
+        "in_certfr": false,
+        "first_published_at": "2026-12-29T00:00:00Z"
+      },
+      "expected": {
+        "independent_org_count": 1,
+        "exact_breakdown": {"convergence": 0}
+      }
+    },
+    {
+      "id": "QA-EDGE-03",
+      "category": "3_donnees_degradees",
+      "objective": "Date future aberrante (+10 jours) et horodatage RFC 2822 / fuseau mixte : pas de plantage et incrément date_parse_failures.",
+      "input": {
+        "cve_id": "CVE-2026-77003",
+        "title": "Future timestamp guard",
+        "summary": "Source clock skewed forward.",
+        "sources": ["fortinet_psirt"],
+        "downstream_vendors": [],
+        "in_kev": false,
+        "in_certfr": false,
+        "first_published_at": "2027-01-10T00:00:00Z"
+      },
+      "expected": {
+        "no_crash": true,
+        "age_days": 0,
+        "min_metrics": {"date_parse_failures": 1}
+      }
+    },
+    {
+      "id": "QA-REG-S1-POS",
+      "category": "4_non_regression_audit",
+      "objective": "S1 POSITIF : CVE-2026 publiée en juillet 2027 doit avoir age_days=1 et aucune décroissance.",
+      "reference_now": "2027-07-05T12:00:00Z",
+      "input": {
+        "cve_id": "CVE-2026-12345",
+        "title": "Newly published 2026-reserved CVE",
+        "summary": "Active exploitation reported.",
+        "sources": ["cisa_kev", "fortinet_psirt"],
+        "downstream_vendors": [],
+        "in_kev": true,
+        "has_active_exploitation": true,
+        "first_published_at": "2027-07-04T10:00:00Z"
+      },
+      "expected": {
+        "age_days": 1,
+        "age_decay_applied": false,
+        "decay_factor": 1.0
+      }
+    },
+    {
+      "id": "QA-REG-S1-NEG",
+      "category": "4_non_regression_audit",
+      "objective": "S1 NÉGATIF : CVE-2021 sans first_published_at retombe sur le fallback année CVE et subit la décroissance.",
+      "input": {
+        "cve_id": "CVE-2021-44228",
+        "title": "Legacy CVE with missing publish date",
+        "summary": "Maintenance advisory.",
+        "sources": ["redhat_cve"],
+        "downstream_vendors": [],
+        "in_kev": false,
+        "in_certfr": false,
+        "first_published_at": null
+      },
+      "expected": {
+        "min_age_days": 181,
+        "age_decay_applied": true
+      }
+    },
+    {
+      "id": "QA-REG-S2-POS",
+      "category": "4_non_regression_audit",
+      "objective": "S2 POSITIF : Vrai bulletin ZDI Upcoming sans CVE dans le texte déclenche is_pre_cve (+12 pts).",
+      "input": {
+        "cve_id": null,
+        "title": "ZDI-CAN-25900: Unpatched vendor issue",
+        "summary": "Awaiting vendor coordinated disclosure.",
+        "sources": ["zdi_upcoming"],
+        "downstream_vendors": [],
+        "in_kev": false,
+        "in_certfr": false,
+        "first_published_at": "2026-12-29T10:00:00Z"
+      },
+      "expected": {
+        "is_pre_cve": true,
+        "exact_breakdown": {"pre_cve": 12}
+      }
+    },
+    {
+      "id": "QA-REG-S2-NEG",
+      "category": "4_non_regression_audit",
+      "objective": "S2 NÉGATIF : Tiret insécable Unicode (CVE‑2026‑1234) + NVD inconnu ne déclenchent ni pre_cve ni pre_nvd.",
+      "input": {
+        "cve_id": null,
+        "title": "Notice mentioning CVE\u20112026\u20111234",
+        "summary": "Parser missed CVE ID.",
+        "sources": ["fortinet_psirt"],
+        "downstream_vendors": [],
+        "in_kev": false,
+        "in_certfr": false,
+        "nvd_status": null,
+        "first_published_at": "2026-12-29T10:00:00Z"
+      },
+      "expected": {
+        "is_pre_cve": false,
+        "is_pre_nvd": false,
+        "max_score": 27,
+        "exact_breakdown": {"pre_cve": 0, "lead_time": 0}
+      }
+    },
+    {
+      "id": "QA-REG-S3-POS",
+      "category": "4_non_regression_audit",
+      "objective": "S3 POSITIF : Anomalie de cluster (5 signaux/7j vs médiane 0, MAD 1) déclenche les points cluster.",
+      "input": {
+        "cve_id": "CVE-2026-30001",
+        "title": "Unusual burst on quiet component",
+        "summary": "Multiple flaws disclosed in 48h.",
+        "sources": ["fortinet_psirt"],
+        "downstream_vendors": [],
+        "root_component_name": "rare_appliance",
+        "cluster_count_7d": 5,
+        "cluster_count_30d": 5,
+        "cluster_baseline_median_7d": 0.0,
+        "cluster_baseline_mad_7d": 1.0,
+        "first_published_at": "2026-12-29T00:00:00Z"
+      },
+      "expected": {
+        "min_breakdown": {"cluster": 5}
+      }
+    },
+    {
+      "id": "QA-REG-S3-NEG",
+      "category": "4_non_regression_audit",
+      "objective": "S3 NÉGATIF : Volume habituel (80/7j vs médiane 75) ou composant 'Inconnu' donnent 0 point cluster.",
+      "input": {
+        "cve_id": "CVE-2026-30002",
+        "title": "Unattributed high volume",
+        "summary": "Routine noise.",
+        "sources": ["cvelist_v5"],
+        "downstream_vendors": [],
+        "root_component_name": "Inconnu",
+        "cluster_count_7d": 80,
+        "cluster_count_30d": 300,
+        "cluster_baseline_median_7d": 0.0,
+        "cluster_baseline_mad_7d": 1.0,
+        "first_published_at": "2026-12-29T00:00:00Z"
+      },
+      "expected": {
+        "exact_breakdown": {"cluster": 0}
+      }
+    },
+    {
+      "id": "QA-REG-S4-POS",
+      "category": "4_non_regression_audit",
+      "objective": "S4 POSITIF : 4 organisations indépendantes (CISA + Fortinet + ZDI + ANSSI) accordent >= 14 pts de convergence.",
+      "input": {
+        "cve_id": "CVE-2026-40001",
+        "title": "Multi-org corroborated flaw",
+        "summary": "Confirmed by 4 independent authorities.",
+        "sources": ["cisa_kev", "fortinet_psirt", "zdi_published", "certfr_alertes"],
+        "downstream_vendors": [],
+        "in_kev": true,
+        "in_certfr": true,
+        "first_published_at": "2026-12-28T00:00:00Z"
+      },
+      "expected": {
+        "independent_org_count": 4,
+        "min_breakdown": {"convergence": 14}
+      }
+    },
+    {
+      "id": "QA-REG-S4-NEG",
+      "category": "4_non_regression_audit",
+      "objective": "S4 NÉGATIF : 3 flux du même émetteur (certfr_avis/alertes/cti) donnent 1 org et 0 point de convergence.",
+      "input": {
+        "cve_id": "CVE-2026-40002",
+        "title": "Same ANSSI issuer repeated",
+        "summary": "Single authority.",
+        "sources": ["certfr_avis", "certfr_alertes", "certfr_cti"],
+        "downstream_vendors": [],
+        "in_certfr": true,
+        "first_published_at": "2026-12-28T00:00:00Z"
+      },
+      "expected": {
+        "independent_org_count": 1,
+        "exact_breakdown": {"convergence": 0}
+      }
+    },
+    {
+      "id": "QA-REG-S5-POS",
+      "category": "4_non_regression_audit",
+      "objective": "S5 POSITIF : Ancienne CVE (2021) sous exploitation active n'est pas atténuée et est marquée réactivée.",
+      "input": {
+        "cve_id": "CVE-2021-44228",
+        "title": "Log4Shell active exploitation campaign",
+        "summary": "Fresh attacks detected in the wild.",
+        "sources": ["cisa_kev", "circl_sightings"],
+        "downstream_vendors": [],
+        "in_kev": true,
+        "has_active_exploitation": true,
+        "first_published_at": "2021-12-10T00:00:00Z"
+      },
+      "expected": {
+        "age_decay_applied": false,
+        "reactivated_legacy": true,
+        "decay_factor": 1.0
+      }
+    },
+    {
+      "id": "QA-REG-S5-NEG",
+      "category": "4_non_regression_audit",
+      "objective": "S5 NÉGATIF : Ancienne CVE (2021) sans réactivation subit la décroissance continue et est plafonnée <= 44.",
+      "input": {
+        "cve_id": "CVE-2021-44228",
+        "title": "Log4Shell old reference",
+        "summary": "No new exploitation activity.",
+        "sources": ["nvd_api", "redhat_cve"],
+        "downstream_vendors": ["Red Hat"],
+        "in_kev": false,
+        "cvss_score": 10.0,
+        "epss_score": 0.90,
+        "epss_delta_7d": 0.0,
+        "first_published_at": "2021-12-10T00:00:00Z"
+      },
+      "expected": {
+        "age_decay_applied": true,
+        "reactivated_legacy": false,
+        "max_score": 44
+      }
+    },
+    {
+      "id": "QA-REG-S6-POS",
+      "category": "4_non_regression_audit",
+      "objective": "S6 POSITIF : Flux de référence frais -> data_stale=False et statuts pré-KEV/pré-NVD actifs.",
+      "input": {
+        "cve_id": "CVE-2026-60001",
+        "title": "Fresh reference feeds",
+        "summary": "Awaiting NVD analysis.",
+        "sources": ["fortinet_psirt"],
+        "downstream_vendors": [],
+        "in_kev": false,
+        "in_certfr": false,
+        "nvd_fresh": true,
+        "nvd_status": "Received",
+        "first_published_at": "2026-12-29T00:00:00Z"
+      },
+      "expected": {
+        "data_stale": false,
+        "is_pre_kev": true,
+        "is_pre_nvd": true
+      }
+    },
+    {
+      "id": "QA-REG-S6-NEG",
+      "category": "4_non_regression_audit",
+      "objective": "S6 NÉGATIF : Panne des flux (tri-état None / nvd_fresh=False) -> data_stale=True, aucun bonus pré-KEV/pré-NVD/pré-CERT-FR.",
+      "input": {
+        "cve_id": "CVE-2026-60002",
+        "title": "Stale reference feeds",
+        "summary": "Upstream feeds unreachable.",
+        "sources": ["fortinet_psirt"],
+        "downstream_vendors": [],
+        "in_kev": null,
+        "in_certfr": null,
+        "nvd_fresh": false,
+        "nvd_status": "Received",
+        "epss_score": 0.60,
+        "first_published_at": "2026-12-29T00:00:00Z"
+      },
+      "expected": {
+        "data_stale": true,
+        "is_pre_kev": false,
+        "is_pre_nvd": false,
+        "is_pre_certfr": false,
+        "reason_not_contains": "hors KEV"
+      }
+    },
+    {
+      "id": "QA-REG-S7-POS",
+      "category": "4_non_regression_audit",
+      "objective": "S7 POSITIF : EPSS valide en hausse forte (0.45, d7=0.16, d30=0.35) sans changement de modèle -> score EPSS plafonné à 24.",
+      "input": {
+        "cve_id": "CVE-2026-70001",
+        "title": "EPSS surge",
+        "summary": "Genuine acceleration.",
+        "sources": ["fortinet_psirt"],
+        "downstream_vendors": [],
+        "in_kev": false,
+        "epss_score": 0.45,
+        "epss_delta_7d": 0.16,
+        "epss_delta_30d": 0.35,
+        "epss_model_changed": false,
+        "first_published_at": "2026-12-29T00:00:00Z"
+      },
+      "expected": {
+        "exact_breakdown": {"epss": 24}
+      }
+    },
+    {
+      "id": "QA-REG-S7-NEG",
+      "category": "4_non_regression_audit",
+      "objective": "S7 NÉGATIF : Changement de version modèle EPSS neutralise les deltas (seul le score absolu +10 est retenu).",
+      "input": {
+        "cve_id": "CVE-2026-70002",
+        "title": "EPSS v3 to v4 jump",
+        "summary": "Global rescoring wave.",
+        "sources": ["fortinet_psirt"],
+        "downstream_vendors": [],
+        "in_kev": false,
+        "epss_score": 0.55,
+        "epss_delta_7d": 0.30,
+        "epss_delta_30d": 0.35,
+        "epss_model_changed": true,
+        "first_published_at": "2026-12-29T00:00:00Z"
+      },
+      "expected": {
+        "exact_breakdown": {"epss": 10},
+        "reason_contains": "neutralisés"
+      }
+    },
+    {
+      "id": "QA-REG-S8-POS",
+      "category": "4_non_regression_audit",
+      "objective": "S8 POSITIF : Vecteur CVSS AV:N/PR:N ou RCE pré-auth sur SSL-VPN donne +4 pts surface.",
+      "input": {
+        "cve_id": "CVE-2026-80001",
+        "title": "Unauthenticated RCE in SSL-VPN gateway",
+        "summary": "Critical internet-facing flaw.",
+        "sources": ["fortinet_psirt"],
+        "downstream_vendors": [],
+        "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "first_published_at": "2026-12-29T00:00:00Z"
+      },
+      "expected": {
+        "exact_breakdown": {"surface_cwe": 4}
+      }
+    },
+    {
+      "id": "QA-REG-S8-NEG",
+      "category": "4_non_regression_audit",
+      "objective": "S8 NÉGATIF : Négation explicite ('does not allow remote code execution') donne 0 pt surface.",
+      "input": {
+        "cve_id": "CVE-2026-80002",
+        "title": "Local issue",
+        "summary": "This flaw does not allow remote code execution.",
+        "sources": ["redhat_cve"],
+        "downstream_vendors": [],
+        "first_published_at": "2026-12-29T00:00:00Z"
+      },
+      "expected": {
+        "exact_breakdown": {"surface_cwe": 0}
+      }
+    }
+  ]
+}

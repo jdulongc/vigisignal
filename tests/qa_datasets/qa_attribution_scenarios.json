@@ -1,0 +1,206 @@
+{
+  "schema_version": "2.0",
+  "description": "Jeu de données synthétiques QA Sécurité — Attribution composant racine vs éditeurs aval (A1–A6).",
+  "scenarios": [
+    {
+      "id": "QA-TP-ATTR-01",
+      "category": "1_vrais_signaux_faibles",
+      "objective": "Faille OpenSSL propagée par Fortinet, Cisco et Palo Alto : racine OpenSSL via PURL, 3 éditeurs aval distincts.",
+      "input": {
+        "title": "OpenSSL TLS parsing vulnerability",
+        "summary": "Affects multiple network appliances.",
+        "items": [
+          {"source_id": "fortinet_psirt", "vendor_hint": "Fortinet", "title": "FortiOS OpenSSL update", "published_at": "2026-12-28T10:00:00Z"},
+          {"source_id": "cisco_psirt", "vendor_hint": "Cisco", "title": "Cisco OpenSSL advisory", "published_at": "2026-12-28T12:00:00Z"},
+          {"source_id": "paloalto_psirt", "vendor_hint": "Palo Alto Networks", "title": "PAN-OS OpenSSL advisory", "published_at": "2026-12-28T14:00:00Z"}
+        ],
+        "cpes": [],
+        "purls": ["pkg:generic/openssl"],
+        "cna_vendor": null,
+        "cna_product": null
+      },
+      "expected": {
+        "root_vendor": "OpenSSL Project",
+        "root_product": "OpenSSL",
+        "canonical_key": "openssl/openssl",
+        "downstream_vendors": ["Cisco", "Fortinet", "Palo Alto Networks"]
+      }
+    },
+    {
+      "id": "QA-REG-A1-POS-1",
+      "category": "4_non_regression_audit",
+      "objective": "A1 POSITIF : 'BusyBox httpd buffer overflow' est attribué à BusyBox (et non Apache HTTP Server).",
+      "input": {
+        "title": "BusyBox httpd buffer overflow",
+        "summary": "Embedded httpd crash.",
+        "items": [],
+        "cpes": [],
+        "purls": [],
+        "cna_vendor": null,
+        "cna_product": null
+      },
+      "expected": {
+        "root_vendor": "BusyBox",
+        "root_product": "BusyBox"
+      }
+    },
+    {
+      "id": "QA-REG-A1-POS-2",
+      "category": "4_non_regression_audit",
+      "objective": "A1 POSITIF : 'FortiClient for Windows' est attribué à Fortinet (et non Microsoft Windows).",
+      "input": {
+        "title": "FortiClient for Windows privilege escalation",
+        "summary": "Local attacker can elevate privileges.",
+        "items": [],
+        "cpes": [],
+        "purls": [],
+        "cna_vendor": null,
+        "cna_product": null
+      },
+      "expected": {
+        "root_vendor": "Fortinet",
+        "root_product": "Fortinet"
+      }
+    },
+    {
+      "id": "QA-REG-A1-NEG-1",
+      "category": "4_non_regression_audit",
+      "objective": "A1 NÉGATIF : Extension '/wp-admin/admin-ajax.php' avec CNA WordPress ne bascule pas vers PHP.",
+      "input": {
+        "title": "WordPress plugin XSS via /wp-admin/admin-ajax.php",
+        "summary": "Unauthenticated issue in plugin.",
+        "items": [],
+        "cpes": [],
+        "purls": [],
+        "cna_vendor": "WordPress",
+        "cna_product": "MyPlugin"
+      },
+      "expected": {
+        "root_vendor": "WordPress",
+        "root_product": "MyPlugin"
+      }
+    },
+    {
+      "id": "QA-REG-A1-NEG-2",
+      "category": "4_non_regression_audit",
+      "objective": "A1 NÉGATIF : Commande PoC 'curl -X POST' dans un avis GitLab CNA ne bascule pas vers curl.",
+      "input": {
+        "title": "GitLab SSRF vulnerability",
+        "summary": "PoC: curl -X POST https://target/api/v4/hook",
+        "items": [],
+        "cpes": [],
+        "purls": [],
+        "cna_vendor": "GitLab",
+        "cna_product": "GitLab"
+      },
+      "expected": {
+        "root_vendor": "GitLab",
+        "root_product": "GitLab"
+      }
+    },
+    {
+      "id": "QA-REG-A2-POS",
+      "category": "4_non_regression_audit",
+      "objective": "A2 POSITIF : Racine 'F5 / NGINX' exclut bien le relais F5 de l'aval (intersection de tokens).",
+      "input": {
+        "title": "nginx HTTP/2 flaw",
+        "summary": "Request smuggling in nginx.",
+        "items": [
+          {"source_id": "custom_f5", "vendor_hint": "F5", "title": "F5 nginx advisory", "published_at": "2026-12-28T00:00:00Z"},
+          {"source_id": "redhat_cve", "vendor_hint": "Red Hat", "title": "nginx update", "published_at": "2026-12-28T01:00:00Z"}
+        ],
+        "cpes": [],
+        "purls": [],
+        "cna_vendor": null,
+        "cna_product": null
+      },
+      "expected": {
+        "root_vendor": "F5 / NGINX",
+        "root_product": "nginx",
+        "downstream_vendors": ["Red Hat"]
+      }
+    },
+    {
+      "id": "QA-REG-A2-NEG",
+      "category": "4_non_regression_audit",
+      "objective": "A2 NÉGATIF : Racine 'ISC' ne supprime plus 'Cisco' de l'aval ('isc' sous-chaîne de 'cisco' corrigé).",
+      "input": {
+        "title": "ISC BIND 9 denial of service",
+        "summary": "Memory leak in named.",
+        "items": [
+          {"source_id": "cisco_psirt", "vendor_hint": "Cisco", "title": "BIND in Cisco", "published_at": "2026-12-28T00:00:00Z"},
+          {"source_id": "redhat_cve", "vendor_hint": "Red Hat", "title": "bind update", "published_at": "2026-12-28T01:00:00Z"}
+        ],
+        "cpes": [],
+        "purls": [],
+        "cna_vendor": null,
+        "cna_product": null
+      },
+      "expected": {
+        "root_vendor": "ISC",
+        "root_product": "BIND",
+        "downstream_vendors": ["Cisco", "Red Hat"]
+      }
+    },
+    {
+      "id": "QA-REG-A3-POS",
+      "category": "4_non_regression_audit",
+      "objective": "A3 POSITIF : Stabilité canonique entre dictionnaire et CPE pour OpenSSL (canonical_key = openssl/openssl).",
+      "input": {
+        "title": "OpenSSL buffer overflow",
+        "summary": "TLS library flaw.",
+        "items": [],
+        "cpes": ["cpe:2.3:a:openssl:openssl:3.2.0:*:*:*:*:*:*:*"],
+        "purls": [],
+        "cna_vendor": null,
+        "cna_product": null
+      },
+      "expected": {
+        "root_vendor": "OpenSSL Project",
+        "root_product": "OpenSSL",
+        "canonical_key": "openssl/openssl",
+        "root_cpe": "cpe:2.3:a:openssl:openssl:3.2.0:*:*:*:*:*:*:*"
+      }
+    },
+    {
+      "id": "QA-REG-A3-NEG",
+      "category": "4_non_regression_audit",
+      "objective": "A3 NÉGATIF : Un CPE OS (part=='o', Microsoft Windows Server) n'écrase pas une racine applicative OpenSSL.",
+      "input": {
+        "title": "OpenSSL flaw affecting server",
+        "summary": "TLS library issue.",
+        "items": [],
+        "cpes": ["cpe:2.3:o:microsoft:windows_server_2022:-:*:*:*:*:*:*:*"],
+        "purls": [],
+        "cna_vendor": null,
+        "cna_product": null
+      },
+      "expected": {
+        "root_vendor": "OpenSSL Project",
+        "root_product": "OpenSSL",
+        "root_cpe": null
+      }
+    },
+    {
+      "id": "QA-EDGE-ATTR-DUP",
+      "category": "3_donnees_degradees",
+      "objective": "Doublons éditeur aval ('Cisco Systems, Inc.' + None sur cisco_psirt) : dédupliqués en un seul ['Cisco'].",
+      "input": {
+        "title": "OpenSSL advisory",
+        "summary": "TLS flaw.",
+        "items": [
+          {"source_id": "cisco_psirt", "vendor_hint": "Cisco Systems, Inc.", "title": "Cisco advisory 1"},
+          {"source_id": "cisco_psirt", "vendor_hint": null, "title": "Cisco advisory 2"}
+        ],
+        "cpes": [],
+        "purls": [],
+        "cna_vendor": null,
+        "cna_product": null
+      },
+      "expected": {
+        "root_product": "OpenSSL",
+        "downstream_vendors": ["Cisco"]
+      }
+    }
+  ]
+}

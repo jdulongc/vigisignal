@@ -573,9 +573,9 @@ def compute_signal_score(
     non_distro_downstream = [
         v for v in (downstream_vendors or []) if isinstance(v, str) and v.strip().lower() not in GENERIC_DISTRO_VENDORS
     ]
-    if len(non_distro_downstream) >= 2 or len(downstream_vendors or []) >= 3:
+    if len(non_distro_downstream) >= 2:
         conv_pts += 2
-        reasons.append(f"Propagation aval ({len(downstream_vendors or [])} éditeurs)")
+        reasons.append(f"Propagation aval ({len(non_distro_downstream)} éditeurs hors distros)")
     conv_pts = min(18, conv_pts)
 
     # 4. Armement / PoC / CISA SSVC / Sightings (max 20 pts, ANTI-DOUBLE-COMPTAGE) — S10
@@ -671,7 +671,7 @@ def compute_signal_score(
             elif z >= 3.0 and cluster_count_7d >= 3:
                 cluster_pts = 5
                 reasons.append(f"Anomalie de cluster ({cluster_count_7d}/7j vs médiane {med:.1f}, z={z:.1f})")
-            if cluster_pts == 0 and cluster_count_30d >= 4 and cluster_count_7d >= 1 and cluster_count_7d > med:
+            if cluster_pts == 0 and cluster_count_30d >= 4 and cluster_count_7d >= 1 and ((med <= 1.0 and cluster_count_7d > med) or z >= 2.0):
                 cluster_pts = 3
                 reasons.append(f"Tendance lente 30j ({cluster_count_30d} signaux/30j)")
         else:
