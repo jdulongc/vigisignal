@@ -328,10 +328,10 @@ def test_s11_continuous_decay_no_cliff_and_hysteresis():
     s181 = compute_signal_score(first_published_at="2026-07-02T12:00:00Z", **common)
     assert abs(s180["score"] - s181["score"]) <= 2
 
-    # Hystérésis : 67 reste Imminent si le niveau précédent était Imminent
-    assert score_to_level(67, previous_level="Imminent") == "Imminent"
-    assert score_to_level(67, previous_level="Émergent") == "Émergent"
-    assert score_to_level(65, previous_level="Imminent") == "Émergent"
+    # Hystérésis : 55 reste Imminent si le niveau précédent était Imminent (seuil 58, redescente < 54)
+    assert score_to_level(55, previous_level="Imminent") == "Imminent"
+    assert score_to_level(55, previous_level="Émergent") == "Émergent"
+    assert score_to_level(53, previous_level="Imminent") == "Émergent"
 
 
 def test_high_priority_pre_kev_and_legacy_without_reactivation():
@@ -357,7 +357,7 @@ def test_high_priority_pre_kev_and_legacy_without_reactivation():
         now=NOW,
     )
     assert hot["level"] == "Imminent"
-    assert hot["score"] >= 70
+    assert hot["score"] >= 58
 
     old = compute_signal_score(
         cve_id="CVE-2021-9999",
@@ -374,4 +374,4 @@ def test_high_priority_pre_kev_and_legacy_without_reactivation():
         now=NOW,
     )
     assert old["age_decay_applied"] is True
-    assert old["score"] <= 44
+    assert old["score"] <= 38

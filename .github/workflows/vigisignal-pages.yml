@@ -51,7 +51,7 @@ jobs:
           VIGISIGNAL_TEAMS_WEBHOOK: ${{ secrets.VIGISIGNAL_TEAMS_WEBHOOK }}
           VIGISIGNAL_DISCORD_WEBHOOK: ${{ secrets.VIGISIGNAL_DISCORD_WEBHOOK }}
           VIGISIGNAL_GENERIC_WEBHOOK: ${{ secrets.VIGISIGNAL_GENERIC_WEBHOOK }}
-        run: python3 -m app.cli alert --min-score 70
+        run: python3 -m app.cli alert --min-score 58
 
       - name: Générer les artefacts autonomes (HTML offline, Markdown, PDF, RSS)
         run: python3 -m app.cli export-static --output dist/

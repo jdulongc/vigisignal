@@ -213,38 +213,38 @@ def _round_half_up(value: float) -> int:
 
 
 def score_to_level(score: int, previous_level: str | None = None) -> str:
-    """Convertit un score [0..100] en niveau avec hystérésis de 4 pts à la redescente (S11)."""
+    """Convertit un score [0..100] en niveau (seuils recalibrés /116) avec hystérésis de 4 pts (S11)."""
     prev = (previous_level or "").strip()
     if prev == "Imminent":
-        if score >= 66:
+        if score >= 54:
             return "Imminent"
-        if score >= 48:
+        if score >= 40:
             return "Émergent"
-        if score >= 28:
+        if score >= 22:
             return "Surveillance"
         return "Faible"
     if prev == "Émergent":
-        if score >= 70:
+        if score >= 58:
             return "Imminent"
-        if score >= 44:
+        if score >= 36:
             return "Émergent"
-        if score >= 28:
+        if score >= 22:
             return "Surveillance"
         return "Faible"
     if prev == "Surveillance":
-        if score >= 70:
+        if score >= 58:
             return "Imminent"
-        if score >= 48:
+        if score >= 40:
             return "Émergent"
-        if score >= 24:
+        if score >= 18:
             return "Surveillance"
         return "Faible"
 
-    if score >= 70:
+    if score >= 58:
         return "Imminent"
-    if score >= 48:
+    if score >= 40:
         return "Émergent"
-    if score >= 28:
+    if score >= 22:
         return "Surveillance"
     return "Faible"
 
@@ -728,9 +728,9 @@ def compute_signal_score(
     total_float = scaled_base + watchlist_pts
 
     if age_days > 90 and not reactivation_evidence:
-        # Plafond continu progressif : 100 à 90j -> 44 pour les vieilles CVE (>300j), sans falaise à 180/181j.
+        # Plafond continu progressif : 100 à 90j -> 38 pour les vieilles CVE (>300j), strictement sous Émergent (40).
         ratio = max(0.0, min(1.0, (decay_factor - 0.30) / 0.70))
-        soft_cap = 44.0 + 56.0 * ratio
+        soft_cap = 38.0 + 62.0 * ratio
         total_float = min(total_float, soft_cap)
 
     total = max(0, min(100, _round_half_up(total_float)))

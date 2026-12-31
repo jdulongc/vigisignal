@@ -30,6 +30,22 @@ def build_snapshot_bundle(repo: Repository) -> dict[str, Any]:
         item["circuit_breaker"] = cbs.get(s["source_id"])
         sources.append(item)
 
+    all_sigs = repo.list_signals(limit=1500)
+    top_by_score = all_sigs[:350]
+    seen_keys = {s["signal_key"] for s in top_by_score}
+    newest = sorted(
+        all_sigs,
+        key=lambda s: str(s.get("first_seen_at") or s.get("first_published_at") or ""),
+        reverse=True,
+    )
+    merged_signals = list(top_by_score)
+    for s in newest:
+        if s["signal_key"] not in seen_keys:
+            merged_signals.append(s)
+            seen_keys.add(s["signal_key"])
+        if len(merged_signals) >= 480:
+            break
+
     return {
         "static_mode": True,
         "overview": analytics.get_overview(),
@@ -38,7 +54,7 @@ def build_snapshot_bundle(repo: Repository) -> dict[str, Any]:
         "analytics_downstream": analytics.get_analytics(mode="downstream"),
         "deltas": analytics.get_deltas(),
         "lead_times": analytics.get_lead_times(),
-        "signals": repo.list_signals(limit=400),
+        "signals": merged_signals,
         "clusters_root": repo.list_clusters("root_component", limit=30),
         "clusters_downstream": repo.list_clusters("downstream_vendor", limit=30),
         "sources": sources,

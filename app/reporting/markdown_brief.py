@@ -45,19 +45,41 @@ def render_brief_markdown(brief: dict[str, Any]) -> str:
     ds = brief.get("delta_summary") or {}
     lts = brief.get("lead_times_summary") or {}
 
+    pa = brief.get("posture_analysis") or {}
+
     lines: list[str] = [
         "# VigiSignal v2 — Note de synthèse exécutive des menaces",
         "",
         f"**Générée le** : `{brief['generated_at']}`  ",
-        f"**Posture globale** : **{brief['posture']}** — {brief['posture_detail']}",
+        f"**Posture globale** : **{brief['posture']}** — Indice de tension **{pa.get('tension_index', 'n/a')}/100** (tendance : **{pa.get('trend', 'Stable')}**)  ",
+        f"{brief['posture_detail']}",
         "",
-        "## 1. Indicateurs clés",
+    ]
+    if pa.get("executive_narrative"):
+        lines.extend([f"> {pa['executive_narrative']}", ""])
+
+    if pa.get("risk_drivers"):
+        lines.extend(["## 1. Diagnostic de posture des menaces", ""])
+        for drv in pa["risk_drivers"]:
+            metrics_txt = " · ".join(f"**{m['label']}** : {m['value']}" for m in drv.get("metrics") or [])
+            lines.append(f"- **{drv['title']}** — *{drv['headline']}*  \n  {metrics_txt}")
+        lines.append("")
+
+    if pa.get("recommendations"):
+        lines.extend(["### Plan d'action SOC recommandé", ""])
+        for rec in pa["recommendations"]:
+            lines.append(f"- **[{rec['priority']}]** {rec['action']}")
+        lines.append("")
+
+    lines.extend([
+        "## 2. Indicateurs clés",
         "",
         "| Indicateur | Valeur |",
         "|---|---|",
         f"| Signaux suivis | **{ov['total_signals']}** (score moyen : {ov['avg_score']}/100) |",
-        f"| Imminents (≥ 70) | **{ov['levels'].get('Imminent', 0)}** |",
-        f"| Émergents (48–69) | **{ov['levels'].get('Émergent', 0)}** |",
+        f"| Imminents (≥ 58) | **{ov['levels'].get('Imminent', 0)}** |",
+        f"| Émergents (40–57) | **{ov['levels'].get('Émergent', 0)}** |",
+        f"| Surveillance (22–39) | **{ov['levels'].get('Surveillance', 0)}** |",
         f"| Pré-KEV prioritaires | **{ov['pre_kev_priority']}** |",
         f"| Pré-CERT-FR prioritaires | **{ov['pre_certfr_priority']}** |",
         f"| Avis pré-CVE | **{ov['pre_cve_count']}** |",
@@ -67,13 +89,17 @@ def render_brief_markdown(brief: dict[str, Any]) -> str:
         f"| Avance médiane avant CERT-FR | **{lts.get('median_lead_before_certfr_hours') or 'n/a'} h** |",
         f"| Avance médiane avant CISA KEV | **{lts.get('median_lead_before_kev_hours') or 'n/a'} h** |",
         "",
-        "## 2. Urgences 24 h (Signaux imminents)",
+        "## 3. Urgences 24 h (Signaux imminents)",
         "",
-    ]
+    ])
     if brief["urgences_24h"]:
         lines.extend(_signal_line(s) for s in brief["urgences_24h"][:10])
     else:
         lines.append("*Aucun signal imminent sur cette collecte.*")
+
+    if brief.get("recent_24h"):
+        lines.extend(["", "## 3bis. Dernières détections (24 h / 72 h)", ""])
+        lines.extend(_signal_line(s) for s in brief["recent_24h"][:8])
 
     lines.extend(["", "## 3. Anticipation pré-KEV 72 h", ""])
     if brief["anticipation_pre_kev_72h"]:

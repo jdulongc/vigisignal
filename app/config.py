@@ -38,7 +38,7 @@ class Settings:
     circuit_breaker_threshold: int = 3
     circuit_breaker_cooldown_seconds: int = 900
     snapshot_retention_days: int = 90
-    enrich_max_cves: int = 45
+    enrich_max_cves: int = 60
     certfr_enrich_top: int = 12
     chrome_bin: str = field(
         default_factory=lambda: os.environ.get("CHROME_BIN", "/usr/bin/google-chrome")

@@ -47,6 +47,18 @@ def _build_printable_html(brief: dict[str, Any]) -> str:
         "Modérée": "posture-mod",
     }.get(brief["posture"], "posture-low")
 
+    pa = brief.get("posture_analysis") or {}
+    drivers_html = "".join(
+        f"""<div class="drv"><div class="drv-t">{html.escape(d['title'])}</div><div class="drv-h">{html.escape(d['headline'])}</div>"""
+        + "".join(f'<div class="drv-m"><span>{html.escape(m["label"])}</span><strong>{html.escape(m["value"])}</strong></div>' for m in (d.get("metrics") or [])[:4])
+        + "</div>"
+        for d in (pa.get("risk_drivers") or [])
+    )
+    recs_html = "".join(
+        f'<li><strong>[{html.escape(r["priority"])}]</strong> {html.escape(r["action"])}</li>'
+        for r in (pa.get("recommendations") or [])
+    )
+
     return f"""<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -55,30 +67,38 @@ def _build_printable_html(brief: dict[str, Any]) -> str:
 <style>
   @page {{ size: A4; margin: 14mm; }}
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; font-size: 11px; line-height: 1.4; }}
-  .header {{ display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; }}
-  h1 {{ margin: 0; font-size: 20px; letter-spacing: -0.02em; }}
-  .subtitle {{ color: #475569; margin-top: 3px; font-size: 11px; }}
-  .posture {{ padding: 6px 12px; border-radius: 6px; font-weight: 700; font-size: 12px; color: #fff; }}
+  .header {{ display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 12px; gap: 12px; }}
+  h1 {{ margin: 0; font-size: 19px; letter-spacing: -0.02em; }}
+  .subtitle {{ color: #475569; margin-top: 3px; font-size: 10.5px; }}
+  .posture {{ padding: 6px 12px; border-radius: 6px; font-weight: 700; font-size: 11.5px; color: #fff; white-space: nowrap; text-align: right; }}
   .posture-crit {{ background: #be123c; }}
   .posture-high {{ background: #c2410c; }}
   .posture-mod {{ background: #a16207; }}
   .posture-low {{ background: #15803d; }}
-  .kpis {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }}
-  .kpi {{ border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; background: #f8fafc; }}
-  .kpi .lbl {{ font-size: 9px; text-transform: uppercase; color: #64748b; font-weight: 600; }}
-  .kpi .val {{ font-size: 17px; font-weight: 700; margin-top: 2px; color: #0f172a; }}
-  h2 {{ font-size: 13px; margin: 14px 0 6px; border-left: 3px solid #2563eb; padding-left: 8px; }}
+  .narrative {{ background: #f1f5f9; border-left: 3px solid #2563eb; padding: 8px 10px; margin-bottom: 12px; font-size: 10.5px; color: #1e293b; }}
+  .drvs {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }}
+  .drv {{ border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 9px; background: #f8fafc; }}
+  .drv-t {{ font-size: 9px; text-transform: uppercase; color: #64748b; font-weight: 700; }}
+  .drv-h {{ font-size: 11.5px; font-weight: 700; margin: 2px 0 4px; color: #0f172a; }}
+  .drv-m {{ display: flex; justify-content: space-between; font-size: 9.5px; border-top: 1px dashed #e2e8f0; padding: 2px 0; }}
+  .recs {{ margin: 0 0 12px; padding-left: 16px; font-size: 10px; }}
+  .recs li {{ margin-bottom: 2px; }}
+  .kpis {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }}
+  .kpi {{ border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 9px; background: #f8fafc; }}
+  .kpi .lbl {{ font-size: 8.5px; text-transform: uppercase; color: #64748b; font-weight: 600; }}
+  .kpi .val {{ font-size: 16px; font-weight: 700; margin-top: 2px; color: #0f172a; }}
+  h2 {{ font-size: 12.5px; margin: 12px 0 6px; border-left: 3px solid #2563eb; padding-left: 8px; }}
   table {{ width: 100%; border-collapse: collapse; margin-bottom: 10px; }}
-  th, td {{ border: 1px solid #e2e8f0; padding: 6px; text-align: left; vertical-align: top; }}
-  th {{ background: #f1f5f9; font-size: 9.5px; text-transform: uppercase; color: #334155; }}
-  .muted {{ color: #64748b; font-size: 9.5px; }}
-  .small {{ font-size: 9.5px; }}
-  .badge {{ display: inline-block; padding: 2px 6px; border-radius: 4px; font-weight: 700; font-size: 9.5px; color: #fff; }}
+  th, td {{ border: 1px solid #e2e8f0; padding: 5px 6px; text-align: left; vertical-align: top; }}
+  th {{ background: #f1f5f9; font-size: 9px; text-transform: uppercase; color: #334155; }}
+  .muted {{ color: #64748b; font-size: 9px; }}
+  .small {{ font-size: 9px; }}
+  .badge {{ display: inline-block; padding: 2px 6px; border-radius: 4px; font-weight: 700; font-size: 9px; color: #fff; }}
   .badge-imm {{ background: #be123c; }}
   .badge-em {{ background: #d97706; }}
   .badge-su {{ background: #2563eb; }}
   .badge-fa {{ background: #64748b; }}
-  footer {{ margin-top: 16px; border-top: 1px solid #cbd5e1; padding-top: 6px; color: #64748b; font-size: 9px; }}
+  footer {{ margin-top: 14px; border-top: 1px solid #cbd5e1; padding-top: 6px; color: #64748b; font-size: 9px; }}
 </style>
 </head>
 <body>
@@ -88,18 +108,21 @@ def _build_printable_html(brief: dict[str, Any]) -> str:
       <div class="subtitle">Veille prédictive des signaux faibles pré-KEV &amp; pré-CERT-FR · Générée le {html.escape(brief['generated_at'])}</div>
       <div class="subtitle">{html.escape(brief['posture_detail'])}</div>
     </div>
-    <div class="posture {posture_cls}">Posture : {html.escape(brief['posture'])}</div>
+    <div class="posture {posture_cls}">Posture : {html.escape(brief['posture'])}<br><span style="font-size:10px;font-weight:500">Tension {pa.get('tension_index', 'n/a')}/100 · {html.escape(pa.get('trend', 'Stable'))}</span></div>
   </div>
+  {f'<div class="narrative">{html.escape(pa["executive_narrative"])}</div>' if pa.get("executive_narrative") else ''}
   <div class="kpis">
     <div class="kpi"><div class="lbl">Signaux suivis</div><div class="val">{ov['total_signals']}</div></div>
-    <div class="kpi"><div class="lbl">Imminents (≥70)</div><div class="val">{ov['levels'].get('Imminent', 0)}</div></div>
+    <div class="kpi"><div class="lbl">Imminents (≥58)</div><div class="val">{ov['levels'].get('Imminent', 0)}</div></div>
     <div class="kpi"><div class="lbl">Pré-KEV prioritaires</div><div class="val">{ov['pre_kev_priority']}</div></div>
     <div class="kpi"><div class="lbl">Santé des sources</div><div class="val">{ov['sources_ok']}/{ov['sources_enabled']}</div></div>
-    <div class="kpi"><div class="lbl">Émergents (48–69)</div><div class="val">{ov['levels'].get('Émergent', 0)}</div></div>
-    <div class="kpi"><div class="lbl">Avis pré-CVE</div><div class="val">{ov['pre_cve_count']}</div></div>
+    <div class="kpi"><div class="lbl">Émergents (40–57)</div><div class="val">{ov['levels'].get('Émergent', 0)}</div></div>
+    <div class="kpi"><div class="lbl">Activité 24 h / 72 h</div><div class="val">{pa.get('activity_24h_count', 0)} / {pa.get('activity_72h_count', 0)}</div></div>
     <div class="kpi"><div class="lbl">Delta (+nouv / prom.)</div><div class="val">+{ds.get('new_count', 0)} / {ds.get('promoted_count', 0)}</div></div>
     <div class="kpi"><div class="lbl">Avance méd. pré-CERT-FR</div><div class="val">{lts.get('median_lead_before_certfr_hours') or 'n/a'} h</div></div>
   </div>
+  {f'<h2>Diagnostic de posture</h2><div class="drvs">{drivers_html}</div>' if drivers_html else ''}
+  {f'<h2>Plan d&#39;action SOC recommandé</h2><ul class="recs">{recs_html}</ul>' if recs_html else ''}
 
   <h2>1. Urgences 24 h — Signaux imminents</h2>
   <table>
@@ -107,16 +130,16 @@ def _build_printable_html(brief: dict[str, Any]) -> str:
     <tbody>{_rows(brief['urgences_24h'], 10)}</tbody>
   </table>
 
-  <h2>2. Anticipation pré-KEV 72 h</h2>
+  <h2>2. Dernières détections (24 h / 72 h)</h2>
+  <table>
+    <thead><tr><th>Signal</th><th>Score</th><th>Composant racine / Aval</th><th>CVSS / EPSS</th><th>Justifications</th></tr></thead>
+    <tbody>{_rows(brief.get('recent_24h') or [], 8)}</tbody>
+  </table>
+
+  <h2>3. Anticipation pré-KEV 72 h</h2>
   <table>
     <thead><tr><th>Signal</th><th>Score</th><th>Composant racine / Aval</th><th>CVSS / EPSS</th><th>Justifications</th></tr></thead>
     <tbody>{_rows(brief['anticipation_pre_kev_72h'], 10)}</tbody>
-  </table>
-
-  <h2>3. Veille 7 jours (Surveillance)</h2>
-  <table>
-    <thead><tr><th>Signal</th><th>Score</th><th>Composant racine / Aval</th><th>CVSS / EPSS</th><th>Justifications</th></tr></thead>
-    <tbody>{_rows(brief['veille_7j'], 8)}</tbody>
   </table>
 
   <footer>

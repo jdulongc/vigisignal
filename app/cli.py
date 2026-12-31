@@ -119,7 +119,7 @@ def main() -> None:
     p_exp.set_defaults(func=cmd_export_static)
 
     p_al = sub.add_parser("alert", help="Diffuser les alertes webhooks dédupliquées")
-    p_al.add_argument("--min-score", type=int, default=70)
+    p_al.add_argument("--min-score", type=int, default=58)
     p_al.add_argument("--dry-run", action="store_true")
     p_al.add_argument("--slack", default=None)
     p_al.add_argument("--teams", default=None)

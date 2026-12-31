@@ -400,8 +400,13 @@ class CollectorService:
                     ):
                         groups[f"PRECVE:{sid}:{it['external_id'][:80]}"].append(it)
 
-            # Priorisation des CVE pour l'enrichissement prédictif (multi-sources, récentes, KEV/CERT/PSIRT)
-            cve_candidates: list[tuple[float, str]] = []
+            # Priorisation équilibrée des CVE pour l'enrichissement prédictif :
+            # réserve des créneaux aux CVE fraîchement apparues (<= 72 h) ou jamais enrichies
+            # afin d'éviter la famine par les anciennes CVE multi-sources.
+            now_prio = datetime.now(timezone.utc)
+            cut_24h = now_prio - timedelta(hours=24)
+            cut_72h = now_prio - timedelta(hours=72)
+            cve_candidates: list[tuple[float, bool, bool, str]] = []
             for key, items in groups.items():
                 if not key.startswith("CVE-"):
                     continue
@@ -414,10 +419,35 @@ class CollectorService:
                     prio += 12.0
                 if any(s in srcs for s in ("fortinet_psirt", "paloalto_psirt", "cisco_psirt")):
                     prio += 6.0
-                cve_candidates.append((prio, key))
-            cve_candidates.sort(key=lambda pair: pair[0], reverse=True)
-            top_cves_epss = [c for _, c in cve_candidates[:280]]
-            top_cves_deep = [c for _, c in cve_candidates[: self.settings.enrich_max_cves]]
+
+                seen_dts = [_parse_iso_dt(i.get("first_seen_at") or i.get("published_at")) for i in items]
+                seen_dts = [dt for dt in seen_dts if dt is not None]
+                newest_dt = max(seen_dts) if seen_dts else None
+                is_24h = bool(newest_dt and newest_dt >= cut_24h)
+                is_72h = bool(newest_dt and newest_dt >= cut_72h)
+                if is_24h:
+                    prio += 12.0
+                elif is_72h:
+                    prio += 6.0
+
+                uncached = self.repo.get_http_cache(f"vulnrich:{key}") is None
+                cve_candidates.append((prio, is_72h, uncached, key))
+
+            cve_candidates.sort(key=lambda t: t[0], reverse=True)
+
+            # EPSS (320 slots) : jusqu'à 140 créneaux réservés aux CVE fraîches (<= 72 h)
+            epss_fresh = [c for _, is_72h, _, c in cve_candidates if is_72h][:140]
+            epss_seen = set(epss_fresh)
+            epss_rest = [c for _, _, _, c in cve_candidates if c not in epss_seen][: max(0, 320 - len(epss_fresh))]
+            top_cves_epss = epss_fresh + epss_rest
+
+            # Vulnrichment & OSV.dev (enrich_max_cves) : 50 % réservé aux CVE fraîches/non en cache
+            deep_max = self.settings.enrich_max_cves
+            fresh_quota = deep_max // 2
+            deep_fresh = [c for _, is_72h, uncached, c in cve_candidates if is_72h or uncached][:fresh_quota]
+            deep_seen = set(deep_fresh)
+            deep_rest = [c for _, _, _, c in cve_candidates if c not in deep_seen][: max(0, deep_max - len(deep_fresh))]
+            top_cves_deep = deep_fresh + deep_rest
 
             # Enrichissements parallèles
             epss_map: dict[str, dict[str, Any]] = {}

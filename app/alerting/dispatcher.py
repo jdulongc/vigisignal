@@ -173,7 +173,7 @@ class AlertDispatcher:
     def dispatch(
         self,
         *,
-        min_score: int = 70,
+        min_score: int = 58,
         dry_run: bool = False,
         extra_targets: dict[str, str] | None = None,
         limit: int = 20,

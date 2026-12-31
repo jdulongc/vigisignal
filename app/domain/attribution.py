@@ -544,7 +544,7 @@ def resolve_attribution(
                 continue
             src = str(it.get("source_id") or "")
             nv = normalize_vendor(vh)
-            pv = str(ph).strip() if isinstance(ph, str) and ph.strip() else (safe_title[:60] or nv)
+            pv = str(ph).strip() if isinstance(ph, str) and ph.strip() else nv
             if src not in DOWNSTREAM_RELAY_SOURCES and nv.casefold() not in GENERIC_RELAY_VENDORS:
                 non_relay_hint = (nv, pv)
                 break

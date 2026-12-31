@@ -111,7 +111,7 @@
         "is_pre_cve": true,
         "exact_breakdown": {"pre_cve": 12},
         "alert_triggered": true,
-        "alert_threshold": 48
+        "alert_threshold": 40
       }
     },
     {
@@ -140,11 +140,11 @@
         "first_published_at": "2026-12-29T12:00:00Z"
       },
       "expected": {
-        "max_score": 27,
+        "max_score": 21,
         "levels": ["Faible"],
         "exact_breakdown": {"cluster": 0},
         "alert_triggered": false,
-        "alert_threshold": 48
+        "alert_threshold": 40
       }
     },
     {
@@ -170,13 +170,13 @@
         "first_published_at": "2021-01-26T00:00:00Z"
       },
       "expected": {
-        "max_score": 44,
+        "max_score": 38,
         "levels": ["Faible", "Surveillance"],
         "independent_org_count": 1,
         "exact_breakdown": {"convergence": 0},
         "age_decay_applied": true,
         "alert_triggered": false,
-        "alert_threshold": 48
+        "alert_threshold": 40
       }
     },
     {
@@ -198,12 +198,12 @@
         "first_published_at": "2026-12-29T09:00:00Z"
       },
       "expected": {
-        "max_score": 27,
+        "max_score": 21,
         "levels": ["Faible"],
         "is_pre_cve": false,
         "exact_breakdown": {"pre_cve": 0, "surface_cwe": 0, "convergence": 0},
         "alert_triggered": false,
-        "alert_threshold": 48
+        "alert_threshold": 40
       }
     },
     {

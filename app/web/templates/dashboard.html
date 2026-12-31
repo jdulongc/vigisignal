@@ -123,10 +123,33 @@
   .card h3 { margin: 14px 0 8px; font-size: 13.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
   .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; }
   .posture-banner {
-    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
-    padding: 16px 18px; border-radius: var(--radius); margin-bottom: 16px;
+    display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px;
+    padding: 16px 18px; border-radius: var(--radius); margin-bottom: 14px;
     border: 1px solid var(--border); background: linear-gradient(90deg, var(--bg-card), var(--accent-soft));
   }
+  .posture-narrative {
+    margin-top: 8px; padding: 10px 12px; border-radius: 8px;
+    background: var(--bg-elev); border-left: 3px solid var(--accent);
+    font-size: 13px; color: var(--text);
+  }
+  .tension-box { min-width: 210px; text-align: right; }
+  .tension-val { font-size: 24px; font-weight: 800; line-height: 1.1; }
+  .tension-bar { height: 9px; border-radius: 99px; background: var(--bg); overflow: hidden; margin-top: 6px; border: 1px solid var(--border); }
+  .tension-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--ok), var(--em), var(--imm)); }
+  .driver-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .driver-card {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 13px 14px; border-top: 3px solid var(--border);
+  }
+  .driver-high { border-top-color: var(--imm); }
+  .driver-medium { border-top-color: var(--em); }
+  .driver-low, .driver-ok { border-top-color: var(--ok); }
+  .driver-head { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 700; }
+  .driver-kpi { font-size: 16px; font-weight: 800; margin: 4px 0 8px; }
+  .driver-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 3px 0; border-top: 1px dashed var(--border); }
+  .driver-row span { color: var(--text-muted); }
+  .rec-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
+  .rec-item { display: flex; align-items: flex-start; gap: 10px; font-size: 12.5px; padding: 8px 10px; background: var(--bg-elev); border-radius: 8px; border: 1px solid var(--border); }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   th, td { border-bottom: 1px solid var(--border); padding: 9px 10px; text-align: left; vertical-align: top; }
   th { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
@@ -242,10 +265,17 @@
         <input type="search" id="sigSearch" placeholder="Recherche plein texte FTS5 (ex. CVE-2026-, OpenSSL, pré-auth, CWE-78)…" style="min-width:300px; flex:1">
         <select id="sigLevel">
           <option value="">Tous les niveaux</option>
-          <option value="Imminent">Imminent (≥ 70)</option>
-          <option value="Émergent">Émergent (48–69)</option>
-          <option value="Surveillance">Surveillance (28–47)</option>
-          <option value="Faible">Faible (&lt; 28)</option>
+          <option value="Imminent">Imminent (≥ 58)</option>
+          <option value="Émergent">Émergent (40–57)</option>
+          <option value="Surveillance">Surveillance (22–39)</option>
+          <option value="Faible">Faible (&lt; 22)</option>
+        </select>
+        <select id="sigSort" title="Ordre de tri des signaux">
+          <option value="score">Tri : Score ↓</option>
+          <option value="seen">Tri : Plus récents (détection) ↓</option>
+          <option value="published">Tri : Plus récents (publication) ↓</option>
+          <option value="delta7">Tri : Accélération EPSS Δ7j ↓</option>
+          <option value="epss">Tri : EPSS ↓</option>
         </select>
         <label><input type="checkbox" id="fltPreKev"> Pré-KEV</label>
         <label><input type="checkbox" id="fltPreCert"> Pré-CERT-FR</label>
@@ -299,7 +329,7 @@
         </div>
         <div class="guide-box">
           <h4>Anti-bruit : vieilles CVE rééditées</h4>
-          <p class="muted">Au-delà de 180 jours, une CVE rééditée par un backport Linux ou une retouche NVD subit une <strong>décroissance temporelle</strong> (plafond à 44 — Surveillance). Elle ne remonte en Émergent/Imminent qu'en cas de <strong>réactivation prouvée</strong> (saut EPSS Δ7j, template Nuclei, Exploit-DB, CIRCL sighting récent).</p>
+          <p class="muted">Au-delà de 90 jours, une CVE sans réactivation subit une <strong>décroissance continue</strong> (plafond progressif jusqu'à 38 — sous le seuil Émergent de 40). Elle ne remonte en Émergent/Imminent qu'en cas de <strong>réactivation prouvée</strong> (saut EPSS Δ7j, exploitation active, SSVC active, template Nuclei ou sighting récent).</p>
         </div>
         <div class="guide-box">
           <h4>Matrice CISA SSVC</h4>
@@ -310,10 +340,10 @@
           <table>
             <thead><tr><th>Niveau</th><th>Score</th><th>Délai d'action</th></tr></thead>
             <tbody>
-              <tr><td><span class="pill pill-imm">Imminent</span></td><td>≥ 70</td><td>Triage immédiat (&lt; 24 h) : vérif exposition + correctif / mitigation</td></tr>
-              <tr><td><span class="pill pill-em">Émergent</span></td><td>48–69</td><td>Anticipation (&lt; 72 h) : inventaire actif + règles détection</td></tr>
-              <tr><td><span class="pill pill-su">Surveillance</span></td><td>28–47</td><td>Revue hebdomadaire (7 j) : suivi évolution EPSS / sources</td></tr>
-              <tr><td><span class="pill pill-fa">Faible</span></td><td>&lt; 28</td><td>Veille nominale / cycle de patch standard</td></tr>
+              <tr><td><span class="pill pill-imm">Imminent</span></td><td>≥ 58</td><td>Triage immédiat (&lt; 24 h) : vérif exposition + correctif / mitigation</td></tr>
+              <tr><td><span class="pill pill-em">Émergent</span></td><td>40–57</td><td>Anticipation (&lt; 72 h) : inventaire actif + règles détection</td></tr>
+              <tr><td><span class="pill pill-su">Surveillance</span></td><td>22–39</td><td>Revue hebdomadaire (7 j) : suivi évolution EPSS / sources</td></tr>
+              <tr><td><span class="pill pill-fa">Faible</span></td><td>&lt; 22</td><td>Veille nominale / cycle de patch standard</td></tr>
             </tbody>
           </table>
         </div>
@@ -449,7 +479,7 @@
     const ov = state.overview;
     const kpis = [
       { lbl: "Signaux actifs", val: ov.total_signals, hint: `Score moyen ${ov.avg_score}/100`, tip: "Nombre total de vulnérabilités et pré-avis suivis sur les 45 derniers jours." },
-      { lbl: "Imminents (≥70)", val: ov.levels.Imminent || 0, hint: `Émergents : ${ov.levels["Émergent"] || 0}`, tip: "Signaux nécessitant un triage sous 24h (accélération EPSS, SSVC, Nuclei ou convergence forte)." },
+      { lbl: "Imminents (≥58)", val: ov.levels.Imminent || 0, hint: `Émergents : ${ov.levels["Émergent"] || 0}`, tip: "Signaux nécessitant un triage sous 24h (seuils recalibrés sur /116 : ≥58 Imminent, 40–57 Émergent, 22–39 Surveillance)." },
       { lbl: "Pré-KEV prioritaires", val: ov.pre_kev_priority, hint: `Pré-CERT-FR : ${ov.pre_certfr_priority}`, tip: "Signaux Imminents/Émergents pas encore listés dans CISA KEV." },
       { lbl: "Nouveautés (delta)", val: `+${ov.delta_new_count}`, hint: `Promotions : ${ov.delta_promoted_count}`, tip: "Signaux apparus ou promus de niveau depuis la collecte précédente." },
       { lbl: "Santé sources", val: `${ov.sources_ok}/${ov.sources_enabled}`, hint: `Cache 304/TTL : ${ov.sources_cached_304}`, tip: "Sources officielles et précoces répondues OK ou servies depuis le cache conditionnel." },
@@ -465,7 +495,21 @@
 
   function renderBrief() {
     const b = state.brief;
+    const pa = b.posture_analysis || {};
     const pCls = b.posture === "Critique" ? "pill-imm" : b.posture === "Élevée" ? "pill-em" : b.posture === "Modérée" ? "pill-su" : "pill-ok";
+    const tCls = pa.trend === "En hausse" ? "pill-imm" : pa.trend === "Active" ? "pill-em" : "pill-ok";
+    const tension = pa.tension_index != null ? Number(pa.tension_index) : 0;
+    const driversHtml = (pa.risk_drivers || []).map(drv => `
+      <div class="driver-card driver-${esc(drv.severity || "ok")}">
+        <div class="driver-head">${esc(drv.title)}</div>
+        <div class="driver-kpi">${esc(drv.headline)}</div>
+        ${(drv.metrics || []).map(m => `<div class="driver-row"><span>${esc(m.label)}</span><strong>${esc(m.value)}</strong></div>`).join("")}
+      </div>`).join("");
+    const recsHtml = (pa.recommendations || []).map(r => `
+      <li class="rec-item">
+        <span class="pill ${r.priority === "24 h" ? "pill-imm" : r.priority === "48 h" ? "pill-em" : "pill-su"}">${esc(r.priority)}</span>
+        <span>${esc(r.action)}</span>
+      </li>`).join("");
     const listHtml = (items, emptyMsg) => {
       if (!items || !items.length) return `<p class="muted">${esc(emptyMsg)}</p>`;
       return `<table><thead><tr><th>Signal</th><th>Score</th><th>Racine / Aval</th><th>CVSS / EPSS</th><th>Justification</th></tr></thead><tbody>` +
@@ -480,15 +524,31 @@
     const el = document.getElementById("panel-brief");
     el.innerHTML = `
       <div class="posture-banner">
-        <div>
-          <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);font-weight:700">Posture des menaces</div>
-          <div style="font-size:18px;font-weight:800;margin-top:2px">${esc(b.posture_detail)}</div>
+        <div style="flex:1; min-width:280px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);font-weight:700">Posture des menaces</span>
+            <span class="pill ${pCls}">Posture : ${esc(b.posture)}</span>
+            ${pa.trend ? `<span class="pill ${tCls}" title="${esc(pa.trend_detail || "")}">Tendance : ${esc(pa.trend)}</span>` : ""}
+          </div>
+          <div style="font-size:17px;font-weight:800;margin-top:4px">${esc(b.posture_detail)}</div>
+          ${pa.executive_narrative ? `<div class="posture-narrative">${esc(pa.executive_narrative)}</div>` : ""}
         </div>
-        <span class="pill ${pCls}" style="font-size:14px;padding:7px 14px">Posture : ${esc(b.posture)}</span>
+        <div class="tension-box">
+          <div class="muted" style="text-transform:uppercase;letter-spacing:0.04em;font-weight:700">Indice de tension</div>
+          <div class="tension-val">${tension}<span style="font-size:14px;color:var(--text-muted)">/100</span></div>
+          <div class="tension-bar"><div class="tension-fill" style="width:${Math.max(4, Math.min(100, tension))}%"></div></div>
+          <div class="muted" style="margin-top:4px">${esc(pa.trend_detail || "")}</div>
+        </div>
       </div>
+      ${driversHtml ? `<div class="driver-grid">${driversHtml}</div>` : ""}
+      ${recsHtml ? `<div class="card"><h2>Plan d'action SOC recommandé</h2><ul class="rec-list">${recsHtml}</ul></div>` : ""}
       <div class="card">
         <h2>Urgences 24 h — Signaux imminents (${b.urgences_24h.length})</h2>
         ${listHtml(b.urgences_24h, "Aucun signal imminent détecté sur la collecte actuelle.")}
+      </div>
+      <div class="card">
+        <h2>Dernières détections (24 h / 72 h) <span class="muted">${pa.activity_24h_count || 0} sur 24 h · ${pa.activity_72h_count || 0} sur 72 h</span></h2>
+        ${listHtml(b.recent_24h || [], "Aucune nouvelle détection sur les dernières 72 h.")}
       </div>
       <div class="card">
         <h2>Anticipation pré-KEV 72 h (${b.anticipation_pre_kev_72h.length})</h2>
@@ -651,16 +711,33 @@
     tbody.querySelectorAll("tr[data-sig]").forEach(tr => tr.onclick = () => openSignalDetail(tr.dataset.sig));
   }
 
+  function sortSignals(list, sortBy) {
+    const arr = list.slice();
+    if (sortBy === "seen") {
+      arr.sort((a, b) => String(b.first_seen_at || "").localeCompare(String(a.first_seen_at || "")) || (b.score - a.score));
+    } else if (sortBy === "published") {
+      arr.sort((a, b) => String(b.first_published_at || "").localeCompare(String(a.first_published_at || "")) || (b.score - a.score));
+    } else if (sortBy === "delta7") {
+      arr.sort((a, b) => (Number(b.epss_delta_7d || 0) - Number(a.epss_delta_7d || 0)) || (b.score - a.score));
+    } else if (sortBy === "epss") {
+      arr.sort((a, b) => (Number(b.epss_score || 0) - Number(a.epss_score || 0)) || (b.score - a.score));
+    } else {
+      arr.sort((a, b) => (b.score - a.score) || String(b.last_seen_at || "").localeCompare(String(a.last_seen_at || "")));
+    }
+    return arr;
+  }
+
   async function applySignalFilters() {
     const q = document.getElementById("sigSearch").value.trim();
     const level = document.getElementById("sigLevel").value;
+    const sortBy = document.getElementById("sigSort").value;
     const preKev = document.getElementById("fltPreKev").checked;
     const preCert = document.getElementById("fltPreCert").checked;
     const preCve = document.getElementById("fltPreCve").checked;
     const react = document.getElementById("fltReact").checked;
 
     if (!STATIC && (q || level || preKev || preCert || preCve || react)) {
-      const p = new URLSearchParams({ limit: "250" });
+      const p = new URLSearchParams({ limit: "350" });
       if (q) p.set("q", q);
       if (level) p.set("level", level);
       if (preKev) p.set("pre_kev", "true");
@@ -668,7 +745,7 @@
       if (preCve) p.set("pre_cve", "true");
       if (react) p.set("reactivated", "true");
       const res = await apiGet("/api/signals?" + p.toString());
-      renderSignalsTable(res.signals);
+      renderSignalsTable(sortSignals(res.signals, sortBy));
       return;
     }
     const qlow = q.toLowerCase();
@@ -684,7 +761,7 @@
       }
       return true;
     });
-    renderSignalsTable(filtered);
+    renderSignalsTable(sortSignals(filtered, sortBy));
   }
 
   function renderDeltas() {
@@ -875,6 +952,8 @@
   document.getElementById("modeRootBtn").onclick = () => { state.analyticsMode = "root"; renderAnalytics(); };
   document.getElementById("modeDownBtn").onclick = () => { state.analyticsMode = "downstream"; renderAnalytics(); };
   document.getElementById("btnFilterApply").onclick = applySignalFilters;
+  document.getElementById("sigSort").onchange = applySignalFilters;
+  document.getElementById("sigLevel").onchange = applySignalFilters;
   document.getElementById("sigSearch").addEventListener("keydown", e => { if (e.key === "Enter") applySignalFilters(); });
   document.getElementById("signalModal").onclick = e => { if (e.target.id === "signalModal") e.target.classList.remove("open"); };
   document.getElementById("btnCollect").onclick = async () => {
