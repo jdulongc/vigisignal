@@ -192,6 +192,15 @@
   .tag-pre { border-color: var(--em); color: var(--em); }
   .tag-nuc { border-color: var(--imm); color: var(--imm); }
   .tag-ok { border-color: var(--ok); color: var(--ok); }
+  .cve-link { color: var(--accent); font-weight: 700; text-decoration: none; }
+  .cve-link:hover { text-decoration: underline; }
+  .ext-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .ext-link-btn {
+    display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 7px;
+    border: 1px solid var(--border); background: var(--bg-card); color: var(--accent);
+    font-size: 11.5px; font-weight: 600; text-decoration: none; transition: 0.15s ease;
+  }
+  .ext-link-btn:hover { background: var(--bg-hover); border-color: var(--accent); text-decoration: none; }
   mark { background: rgba(245,158,11,0.35); color: inherit; border-radius: 3px; padding: 0 2px; }
   .toast { position: fixed; bottom: 18px; right: 18px; background: var(--bg-elev); border: 1px solid var(--accent); padding: 10px 14px; border-radius: 10px; z-index: 100; display: none; box-shadow: var(--shadow); }
   .toast.show { display: block; }
@@ -386,6 +395,29 @@
   function esc(str) {
     return String(str ?? "").replace(/[&<>"']/g, s => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s]));
   }
+  const CVE_SINGLE_RE = /^CVE-\d{4}-\d{4,}$/i;
+  function cveUrl(cve) {
+    return "https://nvd.nist.gov/vuln/detail/" + encodeURIComponent(String(cve).toUpperCase());
+  }
+  function linkifyCves(text) {
+    return esc(text).replace(/\b(CVE-\d{4}-\d{4,})\b/gi, (_, cve) => {
+      const upper = cve.toUpperCase();
+      return `<a class="cve-link mono" href="${cveUrl(upper)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Consulter ${esc(upper)} sur NVD (NIST)">${esc(upper)} ↗</a>`;
+    });
+  }
+  function renderSignalKeyLink(key, cveId) {
+    const k = String(key ?? "");
+    const c = String(cveId ?? "");
+    if (CVE_SINGLE_RE.test(k)) {
+      const upper = k.toUpperCase();
+      return `<a class="cve-link mono" href="${cveUrl(upper)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Consulter ${esc(upper)} sur NVD (NIST)">${esc(k)} ↗</a>`;
+    }
+    if (CVE_SINGLE_RE.test(c)) {
+      const upper = c.toUpperCase();
+      return `<strong class="mono">${esc(k)}</strong> (<a class="cve-link mono" href="${cveUrl(upper)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Consulter ${esc(upper)} sur NVD (NIST)">${esc(upper)} ↗</a>)`;
+    }
+    return `<strong class="mono">${esc(k)}</strong>`;
+  }
   function fmtPct(v, digits = 1) {
     if (v === null || v === undefined || Number.isNaN(Number(v))) return "n/a";
     return (Number(v) * 100).toFixed(digits) + "%";
@@ -510,18 +542,18 @@
       <div class="driver-card driver-${esc(drv.severity || "ok")}">
         <div class="driver-head">${esc(drv.title)}</div>
         <div class="driver-kpi">${esc(drv.headline)}</div>
-        ${(drv.metrics || []).map(m => `<div class="driver-row"><span>${esc(m.label)}</span><strong>${esc(m.value)}</strong></div>`).join("")}
+        ${(drv.metrics || []).map(m => `<div class="driver-row"><span>${esc(m.label)}</span><strong>${linkifyCves(m.value)}</strong></div>`).join("")}
       </div>`).join("");
     const recsHtml = (pa.recommendations || []).map(r => `
       <li class="rec-item">
         <span class="pill ${r.priority === "24 h" ? "pill-imm" : r.priority === "48 h" ? "pill-em" : "pill-su"}">${esc(r.priority)}</span>
-        <span>${esc(r.action)}</span>
+        <span>${linkifyCves(r.action)}</span>
       </li>`).join("");
     const listHtml = (items, emptyMsg) => {
       if (!items || !items.length) return `<p class="muted">${esc(emptyMsg)}</p>`;
       return `<table><thead><tr><th>Signal</th><th>Score</th><th>Racine / Aval</th><th>CVSS / EPSS</th><th>Justification</th></tr></thead><tbody>` +
         items.slice(0, 10).map(s => `<tr style="cursor:pointer" data-sig="${esc(s.signal_key)}">
-          <td><strong class="mono">${esc(s.signal_key)}</strong><div class="muted">${esc(s.title.slice(0, 95))}</div></td>
+          <td>${renderSignalKeyLink(s.signal_key, s.cve_id)}<div class="muted">${esc(s.title.slice(0, 95))}</div></td>
           <td>${levelPill(s.level, s.score)}</td>
           <td>${esc(s.root_vendor || "—")} / <strong>${esc(s.root_product || "—")}</strong>${(s.downstream_vendors || []).length ? `<div class="muted">Aval : ${esc(s.downstream_vendors.join(", "))}</div>` : ""}</td>
           <td>CVSS ${esc(s.cvss_score ?? "n/a")}<div class="muted">EPSS ${fmtPct(s.epss_score)} (${fmtDelta(s.epss_delta_7d)})</div></td>
@@ -538,7 +570,7 @@
             ${pa.trend ? `<span class="pill ${tCls}" title="${esc(pa.trend_detail || "")}">Tendance : ${esc(pa.trend)}</span>` : ""}
           </div>
           <div style="font-size:17px;font-weight:800;margin-top:4px">${esc(b.posture_detail)}</div>
-          ${pa.executive_narrative ? `<div class="posture-narrative">${esc(pa.executive_narrative)}</div>` : ""}
+          ${pa.executive_narrative ? `<div class="posture-narrative">${linkifyCves(pa.executive_narrative)}</div>` : ""}
         </div>
         <div class="tension-box">
           <div class="muted" style="text-transform:uppercase;letter-spacing:0.04em;font-weight:700">Indice de tension</div>
@@ -679,7 +711,7 @@
         eSvg += `<path d="${path}" fill="none" stroke="${colors[i % colors.length]}" stroke-width="2.2"><title>${esc(t.signal_key)} · Δ7j ${fmtDelta(t.epss_delta_7d)}</title></path>`;
       });
       eSvg += `</svg><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px">` +
-        trajs.map((t, i) => `<span class="muted"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${colors[i % colors.length]};margin-right:4px"></span><strong class="mono">${esc(t.signal_key)}</strong> (${fmtPct(t.epss_score)})</span>`).join("") +
+        trajs.map((t, i) => `<span class="muted"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${colors[i % colors.length]};margin-right:4px"></span>${renderSignalKeyLink(t.signal_key, t.signal_key)} (${fmtPct(t.epss_score)})</span>`).join("") +
         `</div>`;
       document.getElementById("chartEpss").innerHTML = eSvg;
     }
@@ -789,7 +821,7 @@
       if (s.watchlist_match) tags.push(`<span class="tag tag-ok">Watchlist</span>`);
       return `<tr style="cursor:pointer" data-sig="${esc(s.signal_key)}">
         <td>${levelPill(s.level, s.score)}<div class="muted">Émerg. ${s.emergence_score} · Intr. ${s.intrinsic_score}</div></td>
-        <td><strong class="mono">${esc(s.signal_key)}</strong><div>${s.search_snippet || esc(s.title.slice(0, 110))}</div></td>
+        <td>${renderSignalKeyLink(s.signal_key, s.cve_id)}<div>${s.search_snippet || esc(s.title.slice(0, 110))}</div></td>
         <td><strong>${esc(s.root_product || "—")}</strong><div class="muted">${esc(s.root_vendor || "—")} (${esc(s.attribution_source || "")})</div>${(s.downstream_vendors || []).length ? `<div class="muted">Aval : ${esc(s.downstream_vendors.join(", "))}</div>` : ""}</td>
         <td>CVSS <strong>${esc(s.cvss_score ?? "n/a")}</strong><div class="muted">EPSS ${fmtPct(s.epss_score)}</div><div class="muted">Δ7j ${fmtDelta(s.epss_delta_7d)}</div></td>
         <td>${tags.join("")}</td>
@@ -880,7 +912,7 @@
             <span class="pill pill-ok">${dl.summary.epss_jump_count || 0} sauts EPSS</span>
           </div>
           <h3>Nouveaux signaux</h3>
-          ${(dl.new_signals || []).length ? `<table><thead><tr><th>Signal</th><th>Niveau</th><th>Composant racine</th></tr></thead><tbody>${dl.new_signals.slice(0, 12).map(n => `<tr><td class="mono">${esc(n.signal_key)}</td><td>${levelPill(n.level, n.score)}</td><td>${esc(n.root_product || "—")}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">Aucun nouveau signal (ou première collecte initiale).</p>`}
+          ${(dl.new_signals || []).length ? `<table><thead><tr><th>Signal</th><th>Niveau</th><th>Composant racine</th></tr></thead><tbody>${dl.new_signals.slice(0, 12).map(n => `<tr><td>${renderSignalKeyLink(n.signal_key, n.signal_key)}</td><td>${levelPill(n.level, n.score)}</td><td>${esc(n.root_product || "—")}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">Aucun nouveau signal (ou première collecte initiale).</p>`}
         </div>
         <div class="card">
           <h2>Délais d'avance réels entre autorités</h2>
@@ -990,21 +1022,29 @@
       ["Cluster / Rafale", bd.cluster || 0, 12],
       ["Watchlist", bd.watchlist || 0, 10],
     ];
+    const cveId = (CVE_SINGLE_RE.test(String(s.cve_id || "")) ? String(s.cve_id) : (CVE_SINGLE_RE.test(String(s.signal_key || "")) ? String(s.signal_key) : "")).toUpperCase();
+    const extLinksHtml = cveId ? `<div class="ext-links">
+      <a class="ext-link-btn" href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cveId)}" target="_blank" rel="noopener noreferrer">NVD (NIST) ↗</a>
+      <a class="ext-link-btn" href="https://www.cve.org/CVERecord?id=${encodeURIComponent(cveId)}" target="_blank" rel="noopener noreferrer">CVE.org ↗</a>
+      <a class="ext-link-btn" href="https://vulnerability.circl.lu/vuln/${encodeURIComponent(cveId)}" target="_blank" rel="noopener noreferrer">CIRCL ↗</a>
+      <a class="ext-link-btn" href="https://www.cert.ssi.gouv.fr/?s=${encodeURIComponent(cveId)}" target="_blank" rel="noopener noreferrer">CERT-FR ↗</a>
+    </div>` : "";
     const body = document.getElementById("signalModalBody");
     body.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
         <div>
-          <div class="mono muted">${esc(s.signal_key)} · Attribution : ${esc(s.attribution_source || "—")}</div>
+          <div class="mono muted">${renderSignalKeyLink(s.signal_key, s.cve_id)} · Attribution : ${esc(s.attribution_source || "—")}</div>
           <h2 style="margin:4px 0 6px">${esc(s.title)}</h2>
           ${levelPill(s.level, s.score)}
           ${s.is_pre_kev ? `<span class="pill pill-em">Pré-KEV</span>` : ""}
           ${s.is_pre_certfr ? `<span class="pill pill-em">Pré-CERT-FR</span>` : ""}
           ${s.reactivated_legacy ? `<span class="pill pill-imm">Ancienne CVE réactivée</span>` : ""}
           ${s.age_decay_applied ? `<span class="pill pill-fa">Décroissance temporelle (${s.age_days}j)</span>` : ""}
+          ${extLinksHtml}
         </div>
         <button class="btn" id="closeModalBtn">✕ Fermer</button>
       </div>
-      <p style="margin-top:12px">${esc(s.summary || "Aucun résumé détaillé.")}</p>
+      <p style="margin-top:12px">${linkifyCves(s.summary || "Aucun résumé détaillé.")}</p>
       <div class="dim-grid">
         <div class="guide-box"><h4>Composant racine</h4><div><strong>${esc(s.root_vendor || "—")} / ${esc(s.root_product || "—")}</strong></div><div class="mono muted">${esc(s.root_purl || s.root_cpe || "Aucun CPE/PURL")}</div></div>
         <div class="guide-box"><h4>Éditeurs impactés en aval</h4><div>${esc((s.downstream_vendors || []).join(", ") || "Aucun relais aval distinct")}</div></div>
@@ -1015,7 +1055,7 @@
         ${dims.map(([lbl, v, max]) => `<div><div style="display:flex;justify-content:space-between;font-size:12px"><span>${esc(lbl)}</span><strong>${v}/${max}</strong></div><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, Math.round((v / max) * 100))}%"></div></div></div>`).join("")}
       </div>
       <h3>Justifications</h3>
-      <ul>${(bd.reasons || ["Score standard"]).map(r => `<li>${esc(r)}</li>`).join("")}</ul>
+      <ul>${(bd.reasons || ["Score standard"]).map(r => `<li>${linkifyCves(r)}</li>`).join("")}</ul>
       <h3>Sources observées (${(s.sources || []).length})</h3>
       <div class="mono muted">${esc((s.sources || []).join(", "))}</div>
       ${(s.timeline || []).length ? `<h3>Timeline des détections</h3><table><thead><tr><th>Source</th><th>Catégorie</th><th>Date publiée</th><th>Première vue</th></tr></thead><tbody>${s.timeline.map(t => `<tr><td class="mono">${esc(t.source_id)}</td><td>${esc(t.source_category)}</td><td class="mono">${esc(t.published_at || "—")}</td><td class="mono">${esc(t.first_seen_at || "—")}</td></tr>`).join("")}</tbody></table>` : ""}

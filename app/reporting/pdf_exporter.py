@@ -3,10 +3,24 @@
 from __future__ import annotations
 
 import html
+import re
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
+
+_CVE_RE = re.compile(r"\b(CVE-\d{4}-\d{4,})\b", re.IGNORECASE)
+
+
+def _linkify_cves_html(text: str) -> str:
+    escaped = html.escape(str(text or ""))
+    return _CVE_RE.sub(
+        lambda m: (
+            f'<a class="cve-link" href="https://nvd.nist.gov/vuln/detail/{m.group(1).upper()}">'
+            f"{m.group(1).upper()}</a>"
+        ),
+        escaped,
+    )
 
 
 def _build_printable_html(brief: dict[str, Any]) -> str:
@@ -29,10 +43,14 @@ def _build_printable_html(brief: dict[str, Any]) -> str:
             down = html.escape(", ".join(s.get("downstream_vendors") or []) or "—")
             epss = f"{(s['epss_score']*100):.1f}%" if s.get("epss_score") is not None else "n/a"
             d7 = f" ({s['epss_delta_7d']*100:+.1f})" if s.get("epss_delta_7d") is not None else ""
-            reasons = html.escape("; ".join(((s.get("score_breakdown") or {}).get("reasons") or [])[:3]))
+            reasons = _linkify_cves_html("; ".join(((s.get("score_breakdown") or {}).get("reasons") or [])[:3]))
+            key_html = _linkify_cves_html(s["signal_key"])
+            cve_raw = str(s.get("cve_id") or "")
+            if cve_raw and _CVE_RE.fullmatch(cve_raw) and not _CVE_RE.fullmatch(str(s["signal_key"])):
+                key_html += f' ({_linkify_cves_html(cve_raw)})'
             parts.append(
                 f"""<tr>
-                    <td><strong>{html.escape(s['signal_key'])}</strong><br><span class="muted">{html.escape(s['title'][:85])}</span></td>
+                    <td><strong>{key_html}</strong><br><span class="muted">{_linkify_cves_html(s['title'][:85])}</span></td>
                     <td><span class="badge {badge_cls}">{html.escape(lvl)} {s['score']}</span></td>
                     <td>{root}<br><span class="muted">Aval : {down}</span></td>
                     <td>CVSS {s.get('cvss_score') or 'n/a'}<br>EPSS {epss}{d7}</td>
@@ -50,12 +68,12 @@ def _build_printable_html(brief: dict[str, Any]) -> str:
     pa = brief.get("posture_analysis") or {}
     drivers_html = "".join(
         f"""<div class="drv"><div class="drv-t">{html.escape(d['title'])}</div><div class="drv-h">{html.escape(d['headline'])}</div>"""
-        + "".join(f'<div class="drv-m"><span>{html.escape(m["label"])}</span><strong>{html.escape(m["value"])}</strong></div>' for m in (d.get("metrics") or [])[:4])
+        + "".join(f'<div class="drv-m"><span>{html.escape(m["label"])}</span><strong>{_linkify_cves_html(m["value"])}</strong></div>' for m in (d.get("metrics") or [])[:4])
         + "</div>"
         for d in (pa.get("risk_drivers") or [])
     )
     recs_html = "".join(
-        f'<li><strong>[{html.escape(r["priority"])}]</strong> {html.escape(r["action"])}</li>'
+        f'<li><strong>[{html.escape(r["priority"])}]</strong> {_linkify_cves_html(r["action"])}</li>'
         for r in (pa.get("recommendations") or [])
     )
 
@@ -67,6 +85,7 @@ def _build_printable_html(brief: dict[str, Any]) -> str:
 <style>
   @page {{ size: A4; margin: 14mm; }}
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; font-size: 11px; line-height: 1.4; }}
+  a.cve-link {{ color: #1d4ed8; text-decoration: none; }}
   .header {{ display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 12px; gap: 12px; }}
   h1 {{ margin: 0; font-size: 19px; letter-spacing: -0.02em; }}
   .subtitle {{ color: #475569; margin-top: 3px; font-size: 10.5px; }}
@@ -110,7 +129,7 @@ def _build_printable_html(brief: dict[str, Any]) -> str:
     </div>
     <div class="posture {posture_cls}">Posture : {html.escape(brief['posture'])}<br><span style="font-size:10px;font-weight:500">Tension {pa.get('tension_index', 'n/a')}/100 · {html.escape(pa.get('trend', 'Stable'))}</span></div>
   </div>
-  {f'<div class="narrative">{html.escape(pa["executive_narrative"])}</div>' if pa.get("executive_narrative") else ''}
+  {f'<div class="narrative">{_linkify_cves_html(pa["executive_narrative"])}</div>' if pa.get("executive_narrative") else ''}
   <div class="kpis">
     <div class="kpi"><div class="lbl">Signaux suivis</div><div class="val">{ov['total_signals']}</div></div>
     <div class="kpi"><div class="lbl">Imminents (≥58)</div><div class="val">{ov['levels'].get('Imminent', 0)}</div></div>

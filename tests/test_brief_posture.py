@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.reporting.markdown_brief import render_brief_markdown
+from app.reporting.pdf_exporter import _build_printable_html
 from app.services.analytics_service import AnalyticsService
 from app.services.brief_service import BriefService
 from app.storage.database import Database
@@ -107,3 +108,10 @@ def test_brief_posture_analysis_and_recent_24h(tmp_path: Path) -> None:
     assert "Diagnostic de posture des menaces" in md
     assert "Plan d'action SOC recommandé" in md
     assert "Dernières détections (24 h / 72 h)" in md
+    assert "[CVE-2026-90001](https://nvd.nist.gov/vuln/detail/CVE-2026-90001)" in md
+    assert "https://nvd.nist.gov/vuln/detail/CVE-2026-90002" in md
+    assert "https://www.cve.org/CVERecord?id=CVE-2026-90001" in md
+
+    pdf_html = _build_printable_html(brief)
+    assert 'href="https://nvd.nist.gov/vuln/detail/CVE-2026-90001"' in pdf_html
+    assert 'href="https://nvd.nist.gov/vuln/detail/CVE-2026-90002"' in pdf_html

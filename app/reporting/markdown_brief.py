@@ -2,7 +2,24 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
+
+_CVE_RE = re.compile(r"\b(CVE-\d{4}-\d{4,})\b", re.IGNORECASE)
+
+
+def _cve_nvd_url(cve: str) -> str:
+    return f"https://nvd.nist.gov/vuln/detail/{cve.upper()}"
+
+
+def _cve_org_url(cve: str) -> str:
+    return f"https://www.cve.org/CVERecord?id={cve.upper()}"
+
+
+def _linkify_cves_md(text: str) -> str:
+    if not text:
+        return text
+    return _CVE_RE.sub(lambda m: f"[{m.group(1).upper()}]({_cve_nvd_url(m.group(1))})", text)
 
 
 def _fmt_epss(sig: dict[str, Any]) -> str:
@@ -12,6 +29,18 @@ def _fmt_epss(sig: dict[str, Any]) -> str:
         return "n/a"
     d_str = f" (Δ7j {d7*100:+.1f} pts)" if d7 is not None else ""
     return f"{e*100:.1f}%{d_str}"
+
+
+def _signal_key_md(s: dict[str, Any]) -> tuple[str, str | None]:
+    key = str(s["signal_key"])
+    cve_raw = s.get("cve_id")
+    cve = cve_raw.upper() if cve_raw and _CVE_RE.fullmatch(str(cve_raw)) else None
+    if _CVE_RE.fullmatch(key):
+        cve = key.upper()
+        return f"[**`{key.upper()}`**]({_cve_nvd_url(key)})", cve
+    if cve:
+        return f"**`{key}`** ([`{cve}`]({_cve_nvd_url(cve)}))", cve
+    return f"**`{key}`**", None
 
 
 def _signal_line(s: dict[str, Any]) -> str:
@@ -29,13 +58,15 @@ def _signal_line(s: dict[str, Any]) -> str:
         flags.append("Nuclei")
     if s.get("reactivated_legacy"):
         flags.append("Ancienne CVE réactivée")
-    reasons = "; ".join(((s.get("score_breakdown") or {}).get("reasons") or [])[:3])
+    reasons = _linkify_cves_md("; ".join(((s.get("score_breakdown") or {}).get("reasons") or [])[:3]))
+    key_md, cve = _signal_key_md(s)
+    links_txt = f" | Liens : [NVD]({_cve_nvd_url(cve)}) · [CVE.org]({_cve_org_url(cve)})" if cve else ""
     return (
-        f"- **`{s['signal_key']}`** — **{s['score']}/100 ({s['level']})** · "
-        f"{s['title'][:110]}\n"
+        f"- {key_md} — **{s['score']}/100 ({s['level']})** · "
+        f"{_linkify_cves_md(s['title'][:110])}\n"
         f"  - Composant racine : *{root}*{down_txt}\n"
         f"  - CVSS : `{s.get('cvss_score') or 'n/a'}` | EPSS : `{_fmt_epss(s)}` | "
-        f"Sources : `{s.get('source_count', 0)}` | Statuts : {', '.join(flags) or 'Standard'}\n"
+        f"Sources : `{s.get('source_count', 0)}` | Statuts : {', '.join(flags) or 'Standard'}{links_txt}\n"
         f"  - Justification : {reasons or '—'}"
     )
 
@@ -56,19 +87,21 @@ def render_brief_markdown(brief: dict[str, Any]) -> str:
         "",
     ]
     if pa.get("executive_narrative"):
-        lines.extend([f"> {pa['executive_narrative']}", ""])
+        lines.extend([f"> {_linkify_cves_md(pa['executive_narrative'])}", ""])
 
     if pa.get("risk_drivers"):
         lines.extend(["## 1. Diagnostic de posture des menaces", ""])
         for drv in pa["risk_drivers"]:
-            metrics_txt = " · ".join(f"**{m['label']}** : {m['value']}" for m in drv.get("metrics") or [])
+            metrics_txt = " · ".join(
+                f"**{m['label']}** : {_linkify_cves_md(str(m['value']))}" for m in drv.get("metrics") or []
+            )
             lines.append(f"- **{drv['title']}** — *{drv['headline']}*  \n  {metrics_txt}")
         lines.append("")
 
     if pa.get("recommendations"):
         lines.extend(["### Plan d'action SOC recommandé", ""])
         for rec in pa["recommendations"]:
-            lines.append(f"- **[{rec['priority']}]** {rec['action']}")
+            lines.append(f"- **[{rec['priority']}]** {_linkify_cves_md(rec['action'])}")
         lines.append("")
 
     lines.extend([
@@ -114,8 +147,9 @@ def render_brief_markdown(brief: dict[str, Any]) -> str:
     lines.extend(["", "## 5. Veille 7 jours (Surveillance)", ""])
     if brief["veille_7j"]:
         for s in brief["veille_7j"][:8]:
+            key_md, _ = _signal_key_md(s)
             lines.append(
-                f"- `{s['signal_key']}` ({s['score']}/100) — **{s.get('root_product') or s.get('root_vendor')}** : {s['title'][:95]}"
+                f"- {key_md} ({s['score']}/100) — **{s.get('root_product') or s.get('root_vendor')}** : {_linkify_cves_md(s['title'][:95])}"
             )
     else:
         lines.append("*Aucun signal en surveillance.*")
