@@ -183,6 +183,11 @@
   .guide-box { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
   .guide-box h4 { margin: 0 0 6px; font-size: 14px; }
   .svg-wrap { width: 100%; overflow-x: auto; }
+  .chart-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 6px 0 10px; font-size: 12px; color: var(--text-muted); }
+  .chart-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .legend-swatch { display: inline-block; width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; }
+  .chart-legend-item.dimmed { opacity: 0.45; text-decoration: line-through; }
+  .chart-caption { font-size: 12px; color: var(--text-muted); margin: -4px 0 8px; }
   .tag { display: inline-block; padding: 2px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600; margin: 1px 2px 1px 0; border: 1px solid var(--border); color: var(--text-muted); }
   .tag-pre { border-color: var(--em); color: var(--em); }
   .tag-nuc { border-color: var(--imm); color: var(--imm); }
@@ -253,7 +258,8 @@
       </div>
     </div>
     <div class="card">
-      <h2>Évolution journalière (14 jours) en barres empilées</h2>
+      <h2>Évolution journalière (14 jours) en barres empilées <label style="font-size:12px;font-weight:500;color:var(--text-muted);display:inline-flex;align-items:center;gap:6px;cursor:pointer;text-transform:none"><input type="checkbox" id="dailyHideFaible"> Masquer « Faible » (zoom sur signaux à suivre)</label></h2>
+      <p class="chart-caption">Nombre de signaux (CVE et avis) publiés ou détectés par jour sur les 14 derniers jours, empilés par niveau de priorité VigiSignal (du bas « Faible » vers le haut « Imminent »). Survolez un segment pour le détail.</p>
       <div class="svg-wrap" id="chartDaily"></div>
     </div>
   </section>
@@ -365,6 +371,7 @@
     overview: null,
     brief: null,
     analyticsMode: "root",
+    dailyHideFaible: false,
     analyticsRoot: null,
     analyticsDown: null,
     deltas: null,
@@ -573,6 +580,16 @@
     document.getElementById("modeRootBtn").className = "btn" + (state.analyticsMode === "root" ? " btn-primary" : "");
     document.getElementById("modeDownBtn").className = "btn" + (state.analyticsMode === "downstream" ? " btn-primary" : "");
 
+    // Légende partagée des heatmaps
+    const heatLegend = `<div class="chart-legend" style="margin:8px 0 0">
+      <span>Intensité :</span>
+      <span class="chart-legend-item"><span class="legend-swatch" style="background:${heatColor(0)}"></span>0</span>
+      <span class="chart-legend-item"><span class="legend-swatch" style="background:${heatColor(0.15)}"></span>Faible</span>
+      <span class="chart-legend-item"><span class="legend-swatch" style="background:${heatColor(0.4)}"></span>Modéré</span>
+      <span class="chart-legend-item"><span class="legend-swatch" style="background:${heatColor(0.65)}"></span>Élevé</span>
+      <span class="chart-legend-item"><span class="legend-swatch" style="background:${heatColor(0.9)}"></span>Très élevé</span>
+    </div>`;
+
     // Heatmap 14j
     if (!data.heatmap_14d.length) {
       document.getElementById("chartHeatmap14").innerHTML = `<p class="muted">Pas assez de données pour la heatmap.</p>`;
@@ -587,7 +604,7 @@
             return `<td class="heat-cell" style="background:${heatColor(ratio)}" title="${esc(row.name)} · ${data.days[idx]} : ${c} signal(aux), max ${row.max_scores[idx]}/100">${c || ""}</td>`;
           }).join("") + `<td><strong>${row.total}</strong></td></tr>`;
       }
-      document.getElementById("chartHeatmap14").innerHTML = h + `</tbody></table>`;
+      document.getElementById("chartHeatmap14").innerHTML = h + `</tbody></table>` + heatLegend;
     }
 
     // Heatmap 6 dimensions
@@ -601,7 +618,7 @@
           row.values.map(v => `<td class="heat-cell" style="background:${heatColor(v)}" title="${Math.round(v * 100)}%">${v > 0 ? Math.round(v * 100) : ""}</td>`).join("") +
           `<td><strong>${row.avg_score}</strong></td></tr>`;
       }
-      document.getElementById("chartHeatmap6").innerHTML = h + `</tbody></table>`;
+      document.getElementById("chartHeatmap6").innerHTML = h + `</tbody></table>` + heatLegend;
     }
 
     // Matrice 4 quadrants CVSS x EPSS (SVG)
@@ -619,6 +636,8 @@
       <line x1="${P}" y1="${qY}" x2="${W - P}" y2="${qY}" stroke="var(--border)" stroke-dasharray="4 4"/>
       <line x1="${P}" y1="${H - P}" x2="${W - P}" y2="${H - P}" stroke="var(--text-muted)"/>
       <line x1="${P}" y1="${P}" x2="${P}" y2="${H - P}" stroke="var(--text-muted)"/>
+      <text x="${qX}" y="${H - P + 13}" fill="var(--text-muted)" font-size="9.5" text-anchor="middle">7.0</text>
+      <text x="${P - 5}" y="${qY + 3}" fill="var(--text-muted)" font-size="9.5" text-anchor="end">15%</text>
       <text x="${qX + 6}" y="${P + 14}" fill="var(--imm)" font-size="10" font-weight="700">Priorité critique</text>
       <text x="${P + 6}" y="${P + 14}" fill="var(--em)" font-size="10" font-weight="700">Exploitabilité furtive</text>
       <text x="${qX + 6}" y="${H - P - 8}" fill="var(--su)" font-size="10">Sévère (EPSS bas)</text>
@@ -629,7 +648,13 @@
       mSvg += `<circle cx="${xOf(p.cvss).toFixed(1)}" cy="${yOf(p.epss).toFixed(1)}" r="${p.in_kev ? 6 : 4.5}" fill="${col}" fill-opacity="0.82" stroke="${p.in_kev ? '#fff' : 'none'}" stroke-width="1.2">
         <title>${esc(p.signal_key)} (${p.score}/100) · CVSS ${p.cvss} · EPSS ${fmtPct(p.epss)} · ${esc(p.root_product || "")}</title></circle>`;
     }
-    mSvg += `</svg>`;
+    mSvg += `</svg><div class="chart-legend" style="margin:6px 0 0">
+      <span class="chart-legend-item"><span class="legend-swatch" style="background:var(--imm);border-radius:50%"></span>Imminent</span>
+      <span class="chart-legend-item"><span class="legend-swatch" style="background:var(--em);border-radius:50%"></span>Émergent</span>
+      <span class="chart-legend-item"><span class="legend-swatch" style="background:var(--su);border-radius:50%"></span>Surveillance</span>
+      <span class="chart-legend-item"><span class="legend-swatch" style="background:var(--fa);border-radius:50%"></span>Faible</span>
+      <span class="chart-legend-item"><span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--fa);border:1.5px solid #fff;box-shadow:0 0 0 1px var(--border)"></span>Contour blanc = présent dans CISA KEV</span>
+    </div>`;
     document.getElementById("chartMatrix").innerHTML = mSvg;
 
     // Multi-courbes EPSS 15 jours
@@ -661,26 +686,89 @@
 
     // Barres empilées 14 jours
     const daily = data.daily_stacked || [];
-    const maxTot = Math.max(1, ...daily.map(d => d.total));
-    const BW = 860, BH = 220, BP = 36;
-    const step = (BW - 2 * BP) / Math.max(1, daily.length);
-    let dSvg = `<svg viewBox="0 0 ${BW} ${BH}" width="100%" style="max-height:230px">
-      <line x1="${BP}" y1="${BH - BP}" x2="${BW - BP}" y2="${BH - BP}" stroke="var(--text-muted)"/>`;
+    const levelsDesc = [
+      ["Imminent", "var(--imm)", "≥ 58"],
+      ["Émergent", "var(--em)", "40–57"],
+      ["Surveillance", "var(--su)", "22–39"],
+      ["Faible", "var(--fa)", "< 22"]
+    ];
+    const hideFaible = Boolean(state.dailyHideFaible);
+    const stackLevels = hideFaible
+      ? [["Surveillance", "var(--su)"], ["Émergent", "var(--em)"], ["Imminent", "var(--imm)"]]
+      : [["Faible", "var(--fa)"], ["Surveillance", "var(--su)"], ["Émergent", "var(--em)"], ["Imminent", "var(--imm)"]];
+
+    const sum14 = { Imminent: 0, "Émergent": 0, Surveillance: 0, Faible: 0 };
+    daily.forEach(d => {
+      for (const [lvl] of levelsDesc) sum14[lvl] += (d[lvl] || 0);
+    });
+    const total14All = Object.values(sum14).reduce((a, b) => a + b, 0);
+    const total14Vis = hideFaible ? (total14All - sum14.Faible) : total14All;
+
+    const legendHtml = `<div class="chart-legend">` +
+      levelsDesc.map(([lvl, col, thr]) => {
+        const dimmed = hideFaible && lvl === "Faible";
+        return `<span class="chart-legend-item${dimmed ? " dimmed" : ""}">
+          <span class="legend-swatch" style="background:${col}"></span>
+          <span>${esc(lvl)} (${esc(thr)}) : <strong>${sum14[lvl]}</strong></span>
+        </span>`;
+      }).join("") +
+      `<span class="muted" style="margin-left:auto">Total 14 j : <strong>${total14Vis}</strong>${hideFaible ? ` (sur ${total14All})` : ""}</span>` +
+      `</div>`;
+
+    const visTotal = d => stackLevels.reduce((acc, [lvl]) => acc + (d[lvl] || 0), 0);
+    const maxTot = Math.max(1, ...daily.map(visTotal));
+    const tickSet = new Set([0]);
+    if (maxTot === 1) {
+      tickSet.add(1);
+    } else if (maxTot <= 3) {
+      for (let t = 1; t <= maxTot; t++) tickSet.add(t);
+    } else {
+      tickSet.add(Math.round(maxTot / 3));
+      tickSet.add(Math.round((2 * maxTot) / 3));
+      tickSet.add(maxTot);
+    }
+    const ticks = Array.from(tickSet).sort((a, b) => a - b);
+
+    const BW = 860, BH = 250, PL = 50, PR = 18, PT = 22, PB = 34;
+    const plotW = BW - PL - PR;
+    const plotH = BH - PT - PB;
+    const step = plotW / Math.max(1, daily.length);
+    const yOfVal = v => PT + plotH - (v / maxTot) * plotH;
+
+    let dSvg = `<svg viewBox="0 0 ${BW} ${BH}" width="100%" style="max-height:265px">`;
+    // Grille horizontale et graduations Y
+    ticks.forEach(t => {
+      const y = yOfVal(t);
+      if (t > 0) {
+        dSvg += `<line x1="${PL}" y1="${y.toFixed(1)}" x2="${BW - PR}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-dasharray="3 3"/>`;
+      }
+      dSvg += `<text x="${PL - 8}" y="${(y + 3.5).toFixed(1)}" fill="var(--text-muted)" font-size="10" text-anchor="end">${t}</text>`;
+    });
+    // Axes X et Y + titre axe Y
+    dSvg += `<line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + plotH}" stroke="var(--text-muted)"/>`;
+    dSvg += `<line x1="${PL}" y1="${PT + plotH}" x2="${BW - PR}" y2="${PT + plotH}" stroke="var(--text-muted)"/>`;
+    dSvg += `<text x="14" y="${PT + plotH / 2}" fill="var(--text-muted)" font-size="10.5" text-anchor="middle" transform="rotate(-90 14 ${PT + plotH / 2})">Signaux / jour</text>`;
+
     daily.forEach((d, idx) => {
-      const bx = BP + idx * step + 5;
+      const bx = PL + idx * step + 5;
       const bw = Math.max(10, step - 10);
-      let yCur = BH - BP;
-      for (const [lvl, col] of [["Faible", "var(--fa)"], ["Surveillance", "var(--su)"], ["Émergent", "var(--em)"], ["Imminent", "var(--imm)"]]) {
+      const dayVisTot = visTotal(d);
+      const dayAllTot = d.total ?? (d.Faible || 0) + (d.Surveillance || 0) + (d["Émergent"] || 0) + (d.Imminent || 0);
+      let yCur = PT + plotH;
+      for (const [lvl, col] of stackLevels) {
         const val = d[lvl] || 0;
         if (!val) continue;
-        const h = (val / maxTot) * (BH - 2 * BP);
+        const h = (val / maxTot) * plotH;
         yCur -= h;
-        dSvg += `<rect x="${bx.toFixed(1)}" y="${yCur.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${col}"><title>${d.date} · ${lvl} : ${val}</title></rect>`;
+        dSvg += `<rect x="${bx.toFixed(1)}" y="${yCur.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${col}"><title>${esc(d.date)} · ${esc(lvl)} : ${val} signal(aux) (total jour : ${dayAllTot})</title></rect>`;
       }
-      dSvg += `<text x="${(bx + bw / 2).toFixed(1)}" y="${BH - BP + 14}" fill="var(--text-muted)" font-size="9.5" text-anchor="middle">${esc(d.date.slice(5))}</text>`;
+      if (dayVisTot > 0) {
+        dSvg += `<text x="${(bx + bw / 2).toFixed(1)}" y="${Math.max(12, yCur - 5).toFixed(1)}" fill="var(--text-muted)" font-size="9.5" font-weight="600" text-anchor="middle">${dayVisTot}</text>`;
+      }
+      dSvg += `<text x="${(bx + bw / 2).toFixed(1)}" y="${PT + plotH + 16}" fill="var(--text-muted)" font-size="9.5" text-anchor="middle">${esc(d.date.slice(5))}</text>`;
     });
     dSvg += `</svg>`;
-    document.getElementById("chartDaily").innerHTML = dSvg;
+    document.getElementById("chartDaily").innerHTML = legendHtml + dSvg;
   }
 
   function renderSignalsTable(list) {
@@ -951,6 +1039,7 @@
   };
   document.getElementById("modeRootBtn").onclick = () => { state.analyticsMode = "root"; renderAnalytics(); };
   document.getElementById("modeDownBtn").onclick = () => { state.analyticsMode = "downstream"; renderAnalytics(); };
+  document.getElementById("dailyHideFaible").onchange = e => { state.dailyHideFaible = e.target.checked; renderAnalytics(); };
   document.getElementById("btnFilterApply").onclick = applySignalFilters;
   document.getElementById("sigSort").onchange = applySignalFilters;
   document.getElementById("sigLevel").onchange = applySignalFilters;
