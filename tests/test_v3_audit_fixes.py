@@ -75,8 +75,13 @@ def test_ssrf_blocks_dangerous_urls(bad_url: str):
 
 def test_certfr_url_check_uses_exact_host():
     assert _is_certfr_detail_url("https://www.cert.ssi.gouv.fr/alerte/CERTFR-2026-ALE-001/") is True
+    assert _is_certfr_detail_url("https://cert.cyber.gouv.fr/alerte/CERTFR-2026-ALE-016/") is True
+    assert _is_certfr_detail_url("https://www.cert.cyber.gouv.fr/alerte/CERTFR-2026-ALE-016/") is True
     assert _is_certfr_detail_url("https://evil.tld/?www.cert.ssi.gouv.fr") is False
     assert _is_certfr_detail_url("http://www.cert.ssi.gouv.fr/alerte/CERTFR-2026-ALE-001/") is False
+    html = render_dashboard_html(None)
+    assert "cert.ssi.gouv.fr/?s=" not in html
+    assert "CERT-FR (avis direct)" in html
 
 
 def test_parse_retry_after_seconds_and_http_date():

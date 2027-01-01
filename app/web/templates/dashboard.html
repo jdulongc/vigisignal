@@ -434,7 +434,13 @@
   }
   function certfrBadge(cf) {
     const st = (cf && cf.state) || "unknown";
-    if (st === "yes") return `<span class="pill p-blu">CERT-FR : oui</span>`;
+    if (st === "yes") {
+      const u = safeHttpUrl(cf && cf.url);
+      if (u) {
+        return `<a class="pill p-blu" href="${esc(u)}" target="_blank" rel="noopener noreferrer" data-ext="1" title="Ouvrir l'avis CERT-FR">CERT-FR : oui ↗</a>`;
+      }
+      return `<span class="pill p-blu">CERT-FR : oui</span>`;
+    }
     if (st === "no") return `<span class="pill p-gry">CERT-FR : non</span>`;
     return `<span class="pill p-amb">CERT-FR : ? inconnu</span>`;
   }
@@ -752,12 +758,15 @@
     const cve = (CVE_RE.test(String(sig.cve_id || "")) ? sig.cve_id : (CVE_RE.test(key) ? key : "")).toUpperCase();
     const ep = sig.status_refs.epss;
     const obs = sig.observations || [];
-    const extLinks = cve ? `<div class="ext-links">
+    const certDirectUrl = safeHttpUrl(sig.status_refs && sig.status_refs.certfr && sig.status_refs.certfr.url);
+    const certBtn = certDirectUrl
+      ? `<a class="btn btn-sm" href="${esc(certDirectUrl)}" target="_blank" rel="noopener noreferrer">CERT-FR (avis direct) ↗</a>`
+      : (cve ? `<a class="btn btn-sm" href="https://www.google.com/search?q=${encodeURIComponent('site:cert.cyber.gouv.fr "' + cve + '"')}" target="_blank" rel="noopener noreferrer" title="Rechercher cette CVE sur cert.cyber.gouv.fr">CERT-FR (recherche) ↗</a>` : "");
+    const cveBtns = cve ? `
       <a class="btn btn-sm" href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve)}" target="_blank" rel="noopener noreferrer">NVD (NIST) ↗</a>
       <a class="btn btn-sm" href="https://www.cve.org/CVERecord?id=${encodeURIComponent(cve)}" target="_blank" rel="noopener noreferrer">CVE.org ↗</a>
-      <a class="btn btn-sm" href="https://vulnerability.circl.lu/vuln/${encodeURIComponent(cve)}" target="_blank" rel="noopener noreferrer">CIRCL ↗</a>
-      <a class="btn btn-sm" href="https://www.cert.ssi.gouv.fr/?s=${encodeURIComponent(cve)}" target="_blank" rel="noopener noreferrer">CERT-FR ↗</a>
-    </div>` : "";
+      <a class="btn btn-sm" href="https://vulnerability.circl.lu/vuln/${encodeURIComponent(cve)}" target="_blank" rel="noopener noreferrer">CIRCL ↗</a>` : "";
+    const extLinks = (cveBtns || certBtn) ? `<div class="ext-links">${cveBtns}${certBtn}</div>` : "";
 
     const aiHtml = sig.ai_summary ? `<div class="ai-box">
       <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--accent)">${esc(sig.ai_summary.label || "Résumé IA (à vérifier avec la source)")}</div>

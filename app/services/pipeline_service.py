@@ -59,7 +59,7 @@ def _parse_iso(raw: str | None) -> datetime | None:
         return None
 
 
-_CERTFR_HOSTS = {"www.cert.ssi.gouv.fr", "cert.cyber.gouv.fr"}
+_CERTFR_HOSTS = {"www.cert.ssi.gouv.fr", "cert.cyber.gouv.fr", "www.cert.cyber.gouv.fr"}
 
 
 def _is_certfr_detail_url(url: str) -> bool:
@@ -777,7 +777,7 @@ class PipelineService:
                     cache_key=f"certfr_json:{it.external_id}",
                     ttl_seconds=86400,
                     timeout_seconds=10.0,
-                    allowed_hosts=["www.cert.ssi.gouv.fr", "cert.cyber.gouv.fr"],
+                    allowed_hosts=["www.cert.ssi.gouv.fr", "cert.cyber.gouv.fr", "www.cert.cyber.gouv.fr"],
                     respect_circuit_breaker=False,
                 )
                 if jr.ok and jr.text:

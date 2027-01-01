@@ -61,7 +61,14 @@ def _signal_block(s: dict[str, Any]) -> str:
     kev_fr = {"yes": "OUI", "no": "non", "unknown": "? inconnu"}.get(kev_state, "? inconnu")
     changes = [c.get("label") for c in (s.get("changes_since_last_run") or []) if c.get("label")]
     ch_txt = f" | Changements : {', '.join(changes)}" if changes else ""
-    links_txt = f" | Liens : [NVD]({_cve_nvd_url(cve)}) · [CVE.org]({_cve_org_url(cve)})" if cve else ""
+    cert_url = str(((s.get("status_refs") or {}).get("certfr") or {}).get("url") or "").strip()
+    link_parts: list[str] = []
+    if cve:
+        link_parts.append(f"[NVD]({_cve_nvd_url(cve)})")
+        link_parts.append(f"[CVE.org]({_cve_org_url(cve)})")
+    if cert_url.startswith("https://"):
+        link_parts.append(f"[CERT-FR]({cert_url})")
+    links_txt = f" | Liens : {' · '.join(link_parts)}" if link_parts else ""
     extra_lines: list[str] = []
     ai_diffs = [d for d in (s.get("ai_diffs") or []) if d.get("category") != "editorial_only"]
     if ai_diffs:
