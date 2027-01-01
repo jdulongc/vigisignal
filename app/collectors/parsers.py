@@ -168,22 +168,47 @@ def parse_rss_entries(text: str) -> list[dict[str, str]]:
     return entries
 
 
+_NEGATED_EXPLOIT_RE = re.compile(
+    r"\b(?:not|no|never|no known|none|unlikely|without|could be|may be|might be|potentially|can be|would allow|if)\b[^.]{0,48}\b(?:exploit(?:ed|ation)?|in the wild)\b",
+    re.I,
+)
+_EXPLOIT_MENTION_RE = re.compile(
+    r"\b(?:actively exploited|exploitation active|exploited in the wild|currently being exploited)\b",
+    re.I,
+)
+
+
+def _has_positive_exploit_mention(text: str) -> bool:
+    if not text or not _EXPLOIT_MENTION_RE.search(text):
+        return False
+    return not bool(_NEGATED_EXPLOIT_RE.search(text))
+
+
 def parse_rss_generic(source_id: str, text: str, config: dict[str, Any]) -> list[RawItem]:
     max_items = int(config.get("max_items", 50))
     vendor_hint = config.get("vendor_hint")
     product_hint = config.get("product_hint")
+    is_certfr_alert = bool(config.get("is_certfr")) and config.get("severity_hint") == "alert"
     items: list[RawItem] = []
     for entry in parse_rss_entries(text)[:max_items]:
         cves = extract_cves(entry["title"], entry["summary"], entry["link"])
         cwes = extract_cwes(entry["title"], entry["summary"])
         cvss = extract_cvss(entry["title"], entry["summary"])
         tags: list[str] = []
+        sflags: dict[str, Any] = {}
         if config.get("is_certfr"):
             tags.append("certfr")
         if config.get("severity_hint"):
             tags.append(str(config["severity_hint"]))
-        if re.search(r"\bexploited|exploitation active|in the wild\b", entry["title"] + " " + entry["summary"], re.I):
-            tags.append("active_exploitation")
+        if is_certfr_alert:
+            # Une Alerte CERT-FR (ANSSI) est une confirmation structurée d'exploitation active ou de menace critique avérée.
+            sflags["active_exploitation"] = True
+            sflags["exploitation_source"] = "certfr_alerte"
+            tags.append("certfr_alerte")
+        elif _has_positive_exploit_mention(entry["title"] + " " + entry["summary"]):
+            # Simple indice textuel faible — ne déclenche JAMAIS `confirmed` ni de points d'armement.
+            sflags["exploitation_mention"] = True
+            tags.append("exploitation_mention")
         items.append(
             RawItem(
                 source_id=source_id,
@@ -198,6 +223,7 @@ def parse_rss_generic(source_id: str, text: str, config: dict[str, Any]) -> list
                 cvss_score=cvss,
                 cwes=cwes,
                 tags=tags,
+                structured_flags=sflags,
             )
         )
     return items
@@ -232,19 +258,56 @@ def parse_certfr_json_detail(payload: str) -> dict[str, Any]:
     }
 
 
+def parse_cisa_kev_catalog(text: str) -> list[dict[str, Any]]:
+    """Parse 100 % du catalogue CISA KEV pour peupler la table durable `kev_catalog`."""
+    data = json.loads(text)
+    vulns = data.get("vulnerabilities", []) or []
+    out: list[dict[str, Any]] = []
+    for v in vulns:
+        if not isinstance(v, dict):
+            continue
+        cve = str(v.get("cveID") or "").strip().upper()
+        if not cve.startswith("CVE-"):
+            continue
+        out.append(
+            {
+                "cve_id": cve,
+                "vendor_project": v.get("vendorProject") or None,
+                "product": v.get("product") or None,
+                "vulnerability_name": v.get("vulnerabilityName") or None,
+                "date_added": (normalize_date(v.get("dateAdded")) or "")[:10] or None,
+                "due_date": (normalize_date(v.get("dueDate")) or "")[:10] or None,
+                "known_ransomware": 1 if str(v.get("knownRansomwareCampaignUse") or "").lower() == "known" else 0,
+                "short_description": strip_html(v.get("shortDescription") or "")[:1500],
+            }
+        )
+    return out
+
+
 def parse_cisa_kev(source_id: str, text: str, config: dict[str, Any]) -> list[RawItem]:
+    from datetime import timedelta as _td
     data = json.loads(text)
     vulns = data.get("vulnerabilities", []) or []
     vulns.sort(key=lambda v: v.get("dateAdded", ""), reverse=True)
-    max_items = int(config.get("max_items", 80))
+    # Le catalogue complet (100 %) est ingéré par `parse_cisa_kev_catalog`.
+    # Si `recent_obs_days` est défini, on ne crée des observations que pour les ajouts KEV récents.
+    recent_days = config.get("recent_obs_days")
+    if recent_days:
+        cutoff = (datetime.now(timezone.utc) - _td(days=int(recent_days))).strftime("%Y-%m-%d")
+        selected = [v for v in vulns if str(v.get("dateAdded") or "") >= cutoff]
+    elif config.get("full_catalog", True) or not config.get("max_items"):
+        selected = vulns
+    else:
+        selected = vulns[: int(config["max_items"])]
     items: list[RawItem] = []
-    for v in vulns[:max_items]:
+    for v in selected:
         cve = (v.get("cveID") or "").upper()
         if not cve:
             continue
         cwes = [c.upper() for c in (v.get("cwes") or []) if isinstance(c, str)]
-        tags = ["kev", "active_exploitation"]
-        if (v.get("knownRansomwareCampaignUse") or "").lower() == "known":
+        is_ransomware = (v.get("knownRansomwareCampaignUse") or "").lower() == "known"
+        tags = ["kev"]
+        if is_ransomware:
             tags.append("ransomware")
         items.append(
             RawItem(
@@ -252,13 +315,18 @@ def parse_cisa_kev(source_id: str, text: str, config: dict[str, Any]) -> list[Ra
                 external_id=cve,
                 title=f"{cve} — {v.get('vulnerabilityName') or v.get('product') or ''}".strip(" —"),
                 summary=strip_html(v.get("shortDescription") or ""),
-                url="https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+                url=f"https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve={cve}",
                 cve_ids=[cve],
                 published_at=normalize_date(v.get("dateAdded")),
                 vendor_hint=v.get("vendorProject"),
                 product_hint=v.get("product"),
                 cwes=cwes,
                 tags=tags,
+                structured_flags={
+                    "active_exploitation": True,
+                    "exploitation_source": "cisa_kev",
+                    "ransomware": is_ransomware,
+                },
                 raw={"due_date": v.get("dueDate"), "required_action": v.get("requiredAction")},
             )
         )
@@ -329,6 +397,7 @@ def parse_nvd_api(source_id: str, text: str, config: dict[str, Any]) -> list[Raw
                 published_at=normalize_date(cve_obj.get("published")),
                 modified_at=normalize_date(cve_obj.get("lastModified")),
                 cvss_score=cvss,
+                cvss_vector=cvss_vector,
                 cwes=cwes,
                 cpes=cpes,
                 tags=["nvd"],
@@ -363,8 +432,13 @@ def parse_enisa_euvd(source_id: str, text: str, config: dict[str, Any]) -> list[
         except Exception:
             epss_val = None
         tags = ["euvd"]
+        sflags: dict[str, Any] = {}
         if config.get("exploited_feed") or row.get("exploitedSince"):
-            tags.append("active_exploitation")
+            tags.append("euvd_exploited")
+            sflags["active_exploitation"] = True
+            sflags["exploitation_source"] = "enisa_euvd"
+            if row.get("exploitedSince"):
+                sflags["exploited_since"] = normalize_date(str(row.get("exploitedSince")))
         products = row.get("enisaIdProduct") or []
         vendors = row.get("enisaIdVendor") or []
         vendor_hint = None
@@ -389,6 +463,7 @@ def parse_enisa_euvd(source_id: str, text: str, config: dict[str, Any]) -> list[
                 product_hint=product_hint,
                 cvss_score=cvss_val,
                 tags=tags,
+                structured_flags=sflags,
                 raw={"epss_hint": epss_val},
             )
         )
@@ -487,10 +562,14 @@ def parse_circl_sightings(source_id: str, text: str, config: dict[str, Any]) -> 
             continue
         stype = str(row.get("type") or "").lower()
         tags = ["circl_sighting"]
+        sflags: dict[str, Any] = {}
         if stype in ("exploited", "exploitation", "seen-exploited"):
-            tags.extend(["circl_sighting_exploit", "active_exploitation"])
+            tags.append("circl_sighting_exploit")
+            sflags["active_exploitation"] = True
+            sflags["exploitation_source"] = "circl_sightings"
         elif stype in ("poc", "exploit-code", "weaponized"):
-            tags.extend(["circl_sighting_poc", "poc"])
+            tags.append("circl_sighting_poc")
+            sflags["poc_credibility"] = "verified"
         else:
             tags.append(f"sighting:{stype}" if stype else "sighting:seen")
         ext_id = f"{row.get('id') or vuln_id}:{stype}"
@@ -504,6 +583,7 @@ def parse_circl_sightings(source_id: str, text: str, config: dict[str, Any]) -> 
                 cve_ids=cves,
                 published_at=normalize_date(row.get("creation_timestamp") or row.get("date")),
                 tags=tags,
+                structured_flags=sflags,
                 raw={"sighting_type": stype, "sighting_source": row.get("source")},
             )
         )
@@ -598,13 +678,18 @@ def parse_msrc_cvrf_json(source_id: str, text: str, config: dict[str, Any]) -> l
             if isinstance(bs, (int, float)):
                 cvss = max(cvss or 0.0, float(bs))
         tags = ["vendor", "microsoft"]
-        # Détection d'exploitation active dans Threats (Type == 1 == Exploit Status)
+        sflags: dict[str, Any] = {}
+        # Détection d'exploitation active structurée dans Threats (Type == 1 == Exploit Status)
         for th in v.get("Threats") or []:
             desc = str((th.get("Description") or {}).get("Value") or "").lower()
             if "exploited:yes" in desc:
-                tags.append("active_exploitation")
-            elif "publicly disclosed:yes" in desc:
-                tags.append("poc")
+                sflags["active_exploitation"] = True
+                sflags["exploitation_source"] = "msrc_cvrf"
+                tags.append("msrc_exploited")
+            if "publicly disclosed:yes" in desc:
+                # Une faille divulguée n'a pas forcément de PoC exploitable.
+                sflags["publicly_disclosed"] = True
+                tags.append("publicly_disclosed")
         revisions = v.get("RevisionHistory") or []
         pub = normalize_date(revisions[0].get("Date")) if revisions and isinstance(revisions[0], dict) else doc_date
         item = RawItem(
@@ -619,8 +704,9 @@ def parse_msrc_cvrf_json(source_id: str, text: str, config: dict[str, Any]) -> l
             cvss_score=cvss,
             cwes=cwes,
             tags=list(dict.fromkeys(tags)),
+            structured_flags=sflags,
         )
-        priority = (10.0 if "active_exploitation" in tags else 0.0) + (cvss or 0.0)
+        priority = (10.0 if sflags.get("active_exploitation") else 0.0) + (cvss or 0.0)
         parsed_rows.append((priority, item))
 
     parsed_rows.sort(key=lambda pair: pair[0], reverse=True)
@@ -665,7 +751,6 @@ def parse_oss_security_rss(source_id: str, text: str, config: dict[str, Any]) ->
     for entry in parse_rss_entries(text)[:max_items]:
         cves = extract_cves(entry["title"], entry["summary"])
         cwes = extract_cwes(entry["title"], entry["summary"])
-        # Ne garder que les messages liés à une CVE ou à une vulnérabilité de sécurité claire
         if not cves and not re.search(
             r"\b(vuln|cve|rce|overflow|injection|bypass|uaf|use-after-free|xss|sqli|ssrf|privilege|dos|crash)\b",
             entry["title"],
@@ -702,10 +787,21 @@ def parse_exploit_db_rss(source_id: str, text: str, config: dict[str, Any]) -> l
                 url=entry["link"],
                 cve_ids=cves,
                 published_at=entry["published_at"] or None,
-                tags=["early", "poc", "exploit_db"],
+                tags=["early", "exploit_db"],
+                structured_flags={"poc_credibility": "verified", "poc_source": "exploit_db"},
             )
         )
     return items
+
+
+_NUCLEI_IGNORE_RE = re.compile(
+    r"\b(?:remove|removed|delete|deleted|revert|reverted|deprecate|deprecated|typo|readme|docs?|chore|ci|rename|format|lint)\b",
+    re.I,
+)
+_NUCLEI_ADD_RE = re.compile(
+    r"\b(?:add|added|new|create|created|feat|merge|merged|initial|detect)\b|cve-\d{4}-\d{4,}",
+    re.I,
+)
 
 
 def parse_github_atom_cve(source_id: str, text: str, config: dict[str, Any]) -> list[RawItem]:
@@ -717,10 +813,23 @@ def parse_github_atom_cve(source_id: str, text: str, config: dict[str, Any]) -> 
         if not cves:
             continue
         tags = ["early", signal_tag]
+        sflags: dict[str, Any] = {}
         if signal_tag == "nuclei":
-            tags.append("nuclei")
-        elif signal_tag == "poc":
-            tags.append("poc")
+            # Ignorer les suppressions, reverts, typos et mises à jour de documentation.
+            if _NUCLEI_IGNORE_RE.search(entry["title"]):
+                continue
+            if _NUCLEI_ADD_RE.search(entry["title"]):
+                tags.append("nuclei_added")
+                sflags["nuclei_added"] = True
+                sflags["poc_credibility"] = "verified"
+                sflags["poc_source"] = "nuclei_templates"
+            else:
+                continue
+        elif signal_tag in ("poc", "poc_hint"):
+            # Un dépôt GitHub non vérifié est un indice faible uniquement (anti-empoisonnement 5.5).
+            tags.append("poc_hint")
+            sflags["poc_credibility"] = "hint"
+            sflags["poc_source"] = source_id
         items.append(
             RawItem(
                 source_id=source_id,
@@ -731,6 +840,7 @@ def parse_github_atom_cve(source_id: str, text: str, config: dict[str, Any]) -> 
                 cve_ids=cves,
                 published_at=entry["published_at"] or None,
                 tags=tags,
+                structured_flags=sflags,
             )
         )
     return items
@@ -767,3 +877,12 @@ def parse_source_payload(source: dict[str, Any], text: str) -> list[RawItem]:
     if parser_name == "github_atom_cve":
         return parse_github_atom_cve(sid, text, cfg)
     return parse_rss_generic(sid, text, cfg)
+
+
+def parse_source_payload_with_errors(source: dict[str, Any], text: str) -> tuple[list[RawItem], int, str | None]:
+    """Parse un payload et remonte explicitement les erreurs de format/schéma (constat 5.3)."""
+    try:
+        items = parse_source_payload(source, text)
+        return items, 0, None
+    except Exception as exc:
+        return [], 1, f"parse_error: {type(exc).__name__}: {str(exc)[:180]}"

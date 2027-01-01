@@ -1,4 +1,14 @@
-"""Diffusion d'alertes webhooks (Slack, Teams, Discord, JSON générique) avec déduplication stricte."""
+"""Diffusion d'alertes webhooks VigiSignal v3 — UNIQUEMENT sur transition d'état (constat 5.11).
+
+- Aucun `score // 5`, aucune réémission automatique au bout de 24 h.
+- Transitions alertables :
+  - `new_early_signal`
+  - `promoted_confirmed_exploited`
+  - `kev_added`
+  - `new_verified_poc`
+- Ignore les signaux inactifs (zombies) et les signaux triés `noise`.
+- Secrets webhook lus UNIQUEMENT depuis les variables d'environnement (constat 5.9).
+"""
 
 from __future__ import annotations
 
@@ -9,60 +19,108 @@ from typing import Any
 import httpx
 
 from app.config import Settings
-from app.storage.repositories import Repository
+from app.storage.database import utc_now_iso
+from app.storage.v3_repository import V3Repository
 
-
-def compute_content_hash(signal: dict[str, Any]) -> str:
-    payload = {
-        "signal_key": signal["signal_key"],
-        "level": signal["level"],
-        "score_bucket": int(signal["score"]) // 5,
-        "in_kev": bool(signal.get("in_kev")),
-        "in_certfr": bool(signal.get("in_certfr")),
-        "has_nuclei": bool(signal.get("has_nuclei")),
-        "has_active_exploitation": bool(signal.get("has_active_exploitation")),
-    }
-    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:20]
+_ALERTABLE_TRANSITIONS = {"kev_added", "lane_promoted", "new_poc", "advisory_modified"}
 
 
 def _target_hash(url: str) -> str:
     return hashlib.sha256(url.encode("utf-8")).hexdigest()[:16]
 
 
-def format_slack_payload(signal: dict[str, Any]) -> dict[str, Any]:
-    reasons = "\n".join(f"• {r}" for r in ((signal.get("score_breakdown") or {}).get("reasons") or [])[:5])
-    root = f"{signal.get('root_vendor') or 'Inconnu'} / {signal.get('root_product') or 'Non identifié'}"
-    down = ", ".join(signal.get("downstream_vendors") or []) or "—"
+def detect_alert_transition(signal: dict[str, Any]) -> tuple[str, str] | None:
+    """Retourne `(transition_type, dedup_hash)` si le signal justifie une alerte, sinon `None`."""
+    if not signal.get("is_active", True):
+        return None
+    triage = signal.get("triage") or {}
+    if triage.get("state") == "noise":
+        return None
+
+    lane = signal.get("lane")
+    changes = signal.get("changes_since_last_run") or []
+    change_types = {c.get("type") for c in changes if isinstance(c, dict)}
+
+    transition: str | None = None
+    if "kev_added" in change_types:
+        transition = "kev_added"
+    elif "lane_promoted" in change_types and lane == "confirmed_exploited":
+        transition = "promoted_confirmed_exploited"
+    elif "lane_promoted" in change_types and lane == "early_signal":
+        transition = "new_early_signal"
+    elif "new" in change_types and lane == "early_signal":
+        transition = "new_early_signal"
+    elif "new_poc" in change_types and lane in ("early_signal", "confirmed_exploited"):
+        transition = "new_verified_poc"
+    elif "advisory_modified" in change_types and lane in ("early_signal", "confirmed_exploited"):
+        transition = "advisory_modified"
+    else:
+        return None
+
+    payload = {
+        "signal_key": signal["signal_key"],
+        "transition": transition,
+        "lane": lane,
+        "kev_state": (signal.get("status_refs") or {}).get("kev", {}).get("state"),
+    }
+    dedup = hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:24]
+    return transition, dedup
+
+
+def _cve_link(signal: dict[str, Any]) -> str:
+    cve = signal.get("cve_id") or ""
+    if str(cve).upper().startswith("CVE-"):
+        return f"https://nvd.nist.gov/vuln/detail/{str(cve).upper()}"
+    return ""
+
+
+def _fmt_epss(signal: dict[str, Any]) -> str:
+    ep = (signal.get("status_refs") or {}).get("epss") or {}
+    val = ep.get("value")
+    if val is None:
+        return "non récupéré"
+    d7 = ep.get("delta_7d")
+    d_str = f" (Δ7j {d7 * 100:+.1f} pts)" if d7 is not None else ""
+    return f"{val * 100:.1f} %{d_str}"
+
+
+def format_slack_payload(signal: dict[str, Any], transition: str) -> dict[str, Any]:
+    prod = signal.get("product") or {}
+    expl = signal.get("exploitation") or {}
+    imp = signal.get("impact") or {}
+    link = _cve_link(signal)
+    lane_fr = "Signal précoce" if signal.get("lane") == "early_signal" else "Confirmé exploité"
+    title_txt = signal.get("title_plain") or signal.get("title") or signal["signal_key"]
+    header_link = f"<{link}|{signal['signal_key']}>" if link else signal["signal_key"]
     return {
-        "text": f"VigiSignal [{signal['level']} · {signal['score']}/100] {signal['title']}",
+        "text": f"VigiSignal [{transition}] {signal['signal_key']} — {title_txt}",
         "blocks": [
             {
                 "type": "header",
-                "text": {"type": "plain_text", "text": f"🚨 [{signal['level']} · {signal['score']}/100] {signal['signal_key']}"},
+                "text": {"type": "plain_text", "text": f"VigiSignal · {lane_fr} · {transition}"},
             },
             {
                 "type": "section",
-                "text": {"type": "mrkdwn", "text": f"*{signal['title'][:180]}*"},
+                "text": {"type": "mrkdwn", "text": f"*{header_link}* — {title_txt[:180]}"},
             },
             {
                 "type": "section",
                 "fields": [
-                    {"type": "mrkdwn", "text": f"*Composant racine*\n{root}"},
-                    {"type": "mrkdwn", "text": f"*Éditeurs aval*\n{down}"},
-                    {"type": "mrkdwn", "text": f"*CVSS / EPSS*\n{signal.get('cvss_score') or 'n/a'} / {round((signal.get('epss_score') or 0)*100, 1)}%"},
-                    {"type": "mrkdwn", "text": f"*Statut*\n{'Pré-KEV' if signal.get('is_pre_kev') else 'KEV'} · {'Pré-CERT-FR' if signal.get('is_pre_certfr') else 'CERT-FR'}"},
+                    {"type": "mrkdwn", "text": f"*Produit*\n{prod.get('vendor') or '—'} / {prod.get('name') or '—'}"},
+                    {"type": "mrkdwn", "text": f"*EPSS*\n{_fmt_epss(signal)}"},
+                    {"type": "mrkdwn", "text": f"*Exploitation*\n{expl.get('level')} ({expl.get('why')})"},
+                    {"type": "mrkdwn", "text": f"*Impact*\n{imp.get('level')} ({imp.get('why')})"},
                 ],
-            },
-            {
-                "type": "context",
-                "elements": [{"type": "mrkdwn", "text": reasons or "Signal faible détecté"}],
             },
         ],
     }
 
 
-def format_teams_payload(signal: dict[str, Any]) -> dict[str, Any]:
-    reasons = "\n".join(f"- {r}" for r in ((signal.get("score_breakdown") or {}).get("reasons") or [])[:5])
+def format_teams_payload(signal: dict[str, Any], transition: str) -> dict[str, Any]:
+    prod = signal.get("product") or {}
+    expl = signal.get("exploitation") or {}
+    imp = signal.get("impact") or {}
+    link = _cve_link(signal)
     return {
         "type": "message",
         "attachments": [
@@ -77,19 +135,18 @@ def format_teams_payload(signal: dict[str, Any]) -> dict[str, Any]:
                             "type": "TextBlock",
                             "size": "Medium",
                             "weight": "Bolder",
-                            "text": f"VigiSignal [{signal['level']} · {signal['score']}/100] {signal['signal_key']}",
+                            "text": f"VigiSignal [{transition}] {signal['signal_key']}",
                         },
-                        {"type": "TextBlock", "text": signal["title"][:200], "wrap": True},
+                        {"type": "TextBlock", "text": (signal.get("title_plain") or signal.get("title") or "")[:200], "wrap": True},
                         {
                             "type": "FactSet",
                             "facts": [
-                                {"title": "Racine", "value": f"{signal.get('root_vendor') or '—'} / {signal.get('root_product') or '—'}"},
-                                {"title": "Éditeurs aval", "value": ", ".join(signal.get("downstream_vendors") or []) or "—"},
-                                {"title": "CVSS", "value": str(signal.get("cvss_score") or "n/a")},
-                                {"title": "EPSS (Δ7j)", "value": f"{round((signal.get('epss_score') or 0)*100,1)}% ({round((signal.get('epss_delta_7d') or 0)*100,2):+.2f})"},
-                            ],
+                                {"title": "Produit", "value": f"{prod.get('vendor') or '—'} / {prod.get('name') or '—'}"},
+                                {"title": "Exploitation", "value": f"{expl.get('level')} — {expl.get('why')}"},
+                                {"title": "Impact", "value": f"{imp.get('level')} — {imp.get('why')}"},
+                                {"title": "EPSS", "value": _fmt_epss(signal)},
+                            ] + ([{"title": "Lien NVD", "value": link}] if link else []),
                         },
-                        {"type": "TextBlock", "text": reasons or "Signal faible détecté", "wrap": True, "size": "Small"},
                     ],
                 },
             }
@@ -97,147 +154,118 @@ def format_teams_payload(signal: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def format_discord_payload(signal: dict[str, Any]) -> dict[str, Any]:
-    color = 0xE11D48 if signal["level"] == "Imminent" else 0xF59E0B
-    reasons = "\n".join(f"• {r}" for r in ((signal.get("score_breakdown") or {}).get("reasons") or [])[:5])
-    return {
-        "embeds": [
-            {
-                "title": f"[{signal['level']} · {signal['score']}/100] {signal['title'][:180]}",
-                "color": color,
-                "fields": [
-                    {"name": "Composant racine", "value": f"{signal.get('root_vendor') or '—'} / {signal.get('root_product') or '—'}", "inline": True},
-                    {"name": "Éditeurs aval", "value": ", ".join(signal.get("downstream_vendors") or []) or "—", "inline": True},
-                    {"name": "CVSS / EPSS", "value": f"{signal.get('cvss_score') or 'n/a'} / {round((signal.get('epss_score') or 0)*100,1)}%", "inline": True},
-                    {"name": "Justifications", "value": (reasons or "Signal faible")[:1000], "inline": False},
-                ],
-            }
-        ]
+def format_discord_payload(signal: dict[str, Any], transition: str) -> dict[str, Any]:
+    prod = signal.get("product") or {}
+    expl = signal.get("exploitation") or {}
+    imp = signal.get("impact") or {}
+    color = 0xE11D48 if signal.get("lane") == "confirmed_exploited" else 0xF59E0B
+    embed: dict[str, Any] = {
+        "title": f"[{transition}] {signal['signal_key']} — {(signal.get('title_plain') or signal.get('title') or '')[:150]}",
+        "color": color,
+        "fields": [
+            {"name": "Produit", "value": f"{prod.get('vendor') or '—'} / {prod.get('name') or '—'}", "inline": True},
+            {"name": "EPSS", "value": _fmt_epss(signal), "inline": True},
+            {"name": "Exploitation", "value": f"{expl.get('level')} — {expl.get('why')}"[:200], "inline": False},
+            {"name": "Impact", "value": f"{imp.get('level')} — {imp.get('why')}"[:200], "inline": False},
+        ],
     }
-
-
-def format_generic_payload(signal: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "source": "vigisignal-v2",
-        "signal_key": signal["signal_key"],
-        "cve_id": signal.get("cve_id"),
-        "title": signal["title"],
-        "score": signal["score"],
-        "level": signal["level"],
-        "root_vendor": signal.get("root_vendor"),
-        "root_product": signal.get("root_product"),
-        "root_cpe": signal.get("root_cpe"),
-        "root_purl": signal.get("root_purl"),
-        "downstream_vendors": signal.get("downstream_vendors") or [],
-        "is_pre_kev": signal.get("is_pre_kev"),
-        "is_pre_certfr": signal.get("is_pre_certfr"),
-        "cvss_score": signal.get("cvss_score"),
-        "epss_score": signal.get("epss_score"),
-        "epss_delta_7d": signal.get("epss_delta_7d"),
-        "reasons": (signal.get("score_breakdown") or {}).get("reasons") or [],
-    }
-
-
-def format_payload(channel: str, signal: dict[str, Any]) -> dict[str, Any]:
-    if channel == "slack":
-        return format_slack_payload(signal)
-    if channel == "teams":
-        return format_teams_payload(signal)
-    if channel == "discord":
-        return format_discord_payload(signal)
-    return format_generic_payload(signal)
+    link = _cve_link(signal)
+    if link:
+        embed["url"] = link
+    return {"embeds": [embed]}
 
 
 class AlertDispatcher:
-    """Envoie les alertes dédupliquées sur les webhooks configurés."""
+    """Envoie les webhooks uniquement sur transition d'état dédupliquée définitivement."""
 
-    def __init__(self, settings: Settings, repo: Repository) -> None:
+    def __init__(self, settings: Settings, repo: V3Repository) -> None:
         self.settings = settings
         self.repo = repo
 
-    def _configured_targets(self, extra_targets: dict[str, str] | None = None) -> list[tuple[str, str]]:
-        targets: list[tuple[str, str]] = []
-        mapping = {
-            "slack": self.settings.slack_webhook,
-            "teams": self.settings.teams_webhook,
-            "discord": self.settings.discord_webhook,
-            "generic": self.settings.generic_webhook,
-        }
-        if extra_targets:
-            mapping.update({k: v for k, v in extra_targets.items() if v})
-        for ch, url in mapping.items():
-            if url:
-                targets.append((ch, url))
-        return targets
+    def _targets(self) -> list[tuple[str, str]]:
+        out: list[tuple[str, str]] = []
+        if self.settings.slack_webhook:
+            out.append(("slack", self.settings.slack_webhook))
+        if self.settings.teams_webhook:
+            out.append(("teams", self.settings.teams_webhook))
+        if self.settings.discord_webhook:
+            out.append(("discord", self.settings.discord_webhook))
+        if self.settings.generic_webhook:
+            out.append(("generic", self.settings.generic_webhook))
+        return out
+
+    def _already_sent(self, channel: str, target_hash: str, signal_key: str, transition: str, content_hash: str) -> bool:
+        with self.repo.db.session() as conn:
+            r = conn.execute(
+                """
+                SELECT 1 FROM alert_deliveries
+                WHERE channel = ? AND target_hash = ? AND signal_key = ?
+                  AND alert_level = ? AND content_hash = ? AND status IN ('sent', 'dry_run')
+                LIMIT 1
+                """,
+                (channel, target_hash, signal_key, transition, content_hash),
+            ).fetchone()
+            return r is not None
+
+    def _record_delivery(
+        self, channel: str, target_hash: str, signal_key: str, transition: str, content_hash: str, status: str, code: int | None
+    ) -> None:
+        with self.repo.db.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO alert_deliveries(channel, target_hash, signal_key, alert_level, content_hash, status, response_code, sent_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (channel, target_hash, signal_key, transition, content_hash, status, code, utc_now_iso()),
+            )
 
     def dispatch(
         self,
         *,
-        min_score: int = 58,
         dry_run: bool = False,
-        extra_targets: dict[str, str] | None = None,
-        limit: int = 20,
+        channels_override: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        targets = self._configured_targets(extra_targets)
-        signals = self.repo.list_signals(min_score=min_score, limit=limit)
-        sent = skipped_dup = errors = 0
-        details: list[dict[str, Any]] = []
-
+        targets = list(channels_override.items()) if channels_override is not None else self._targets()
         if not targets:
-            return {
-                "configured_channels": [],
-                "candidates": len(signals),
-                "sent": 0,
-                "skipped_duplicate": 0,
-                "errors": 0,
-                "dry_run": dry_run,
-                "details": [],
-            }
+            return {"sent": 0, "skipped_duplicate": 0, "errors": 0, "note": "Aucun webhook configuré (variables d'environnement)."}
 
-        with httpx.Client(timeout=10.0) as client:
-            for ch, url in targets:
+        signals = self.repo.list_signals_v3(limit=500)
+        sent = 0
+        skipped = 0
+        errors = 0
+
+        for sig in signals:
+            tr = detect_alert_transition(sig)
+            if not tr:
+                continue
+            transition, chash = tr
+            for channel, url in targets:
                 th = _target_hash(url)
-                for sig in signals:
-                    chash = compute_content_hash(sig)
-                    if self.repo.has_recent_alert(
-                        ch,
-                        th,
-                        sig["signal_key"],
-                        sig["level"],
-                        chash,
-                        cooldown_hours=self.settings.alert_cooldown_hours,
-                    ):
-                        skipped_dup += 1
-                        continue
-                    payload = format_payload(ch, sig)
-                    if dry_run:
-                        self.repo.record_alert_delivery(ch, th, sig["signal_key"], sig["level"], chash, "dry_run", 0)
+                if self._already_sent(channel, th, sig["signal_key"], transition, chash):
+                    skipped += 1
+                    continue
+                if dry_run:
+                    self._record_delivery(channel, th, sig["signal_key"], transition, chash, "dry_run", None)
+                    sent += 1
+                    continue
+                if channel == "slack":
+                    body = format_slack_payload(sig, transition)
+                elif channel == "teams":
+                    body = format_teams_payload(sig, transition)
+                elif channel == "discord":
+                    body = format_discord_payload(sig, transition)
+                else:
+                    body = {"transition": transition, "signal": sig}
+                try:
+                    resp = httpx.post(url, json=body, timeout=10.0)
+                    ok = 200 <= resp.status_code < 300
+                    self._record_delivery(channel, th, sig["signal_key"], transition, chash, "sent" if ok else "error", resp.status_code)
+                    if ok:
                         sent += 1
-                        details.append({"channel": ch, "signal_key": sig["signal_key"], "status": "dry_run"})
-                        continue
-                    try:
-                        resp = client.post(url, json=payload)
-                        ok = 200 <= resp.status_code < 300
-                        status = "sent" if ok else "error"
-                        self.repo.record_alert_delivery(
-                            ch, th, sig["signal_key"], sig["level"], chash, status, resp.status_code
-                        )
-                        if ok:
-                            sent += 1
-                        else:
-                            errors += 1
-                        details.append({"channel": ch, "signal_key": sig["signal_key"], "status": status, "code": resp.status_code})
-                    except Exception as exc:
-                        self.repo.record_alert_delivery(ch, th, sig["signal_key"], sig["level"], chash, "error", None)
+                    else:
                         errors += 1
-                        details.append({"channel": ch, "signal_key": sig["signal_key"], "status": "error", "error": str(exc)[:120]})
+                except Exception:
+                    self._record_delivery(channel, th, sig["signal_key"], transition, chash, "error", None)
+                    errors += 1
 
-        return {
-            "configured_channels": [ch for ch, _ in targets],
-            "candidates": len(signals),
-            "sent": sent,
-            "skipped_duplicate": skipped_dup,
-            "errors": errors,
-            "dry_run": dry_run,
-            "details": details,
-        }
+        return {"sent": sent, "skipped_duplicate": skipped, "errors": errors, "dry_run": dry_run}

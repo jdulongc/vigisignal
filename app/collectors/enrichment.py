@@ -200,7 +200,7 @@ async def enrich_epss(
     ttl_seconds: int = 21600,
     force_refresh: bool = False,
 ) -> tuple[dict[str, dict[str, Any]], int, bool]:
-    """Enrichit les CVE par lots de 40 via FIRST.org EPSS (scope=time-series)."""
+    """Fallback API FIRST.org EPSS par lots de 40 si le CSV quotidien complet est indisponible."""
     unique = [c for c in dict.fromkeys(cves) if c.startswith("CVE-")]
     if not unique:
         return {}, 0, False
@@ -208,7 +208,7 @@ async def enrich_epss(
     batch_size = 40
     batches = [unique[i : i + batch_size] for i in range(0, len(unique), batch_size)]
     any_ok = False
-    for batch in batches[:8]:  # Cap à 320 CVE max par collecte pour rester véloce
+    for batch in batches[:10]:
         joined = ",".join(batch)
         batch_key = hashlib.sha256(joined.encode("utf-8")).hexdigest()[:16]
         url = f"https://api.first.org/data/v1/epss?cve={joined}&scope=time-series"
@@ -219,14 +219,16 @@ async def enrich_epss(
             ttl_seconds=ttl_seconds,
             timeout_seconds=20.0,
             force_refresh=force_refresh,
-            respect_circuit_breaker=False,
+            respect_circuit_breaker=True,
+            allowed_hosts=["api.first.org"],
         )
         if res.ok and res.text:
             any_ok = True
             try:
                 results.update(parse_epss_response(res.text))
-            except Exception:
-                pass
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).warning("EPSS API parse error: %s", exc)
     return results, len(results), any_ok
 
 
@@ -235,10 +237,11 @@ async def enrich_vulnrichment(
     cves: list[str],
     ttl_seconds: int = 21600,
     force_refresh: bool = False,
-) -> tuple[dict[str, dict[str, Any]], int, int]:
+) -> tuple[dict[str, dict[str, Any]], int, int, dict[str, int]]:
     """Enrichit les CVE prioritaires via cveawg.mitre.org (SSVC + CNA affected + CPE)."""
     results: dict[str, dict[str, Any]] = {}
     cached_hits = 0
+    stats = {"fetch_errors": 0, "parse_errors": 0, "rate_limited": 0}
 
     async def _one(cve: str) -> None:
         nonlocal cached_hits
@@ -250,18 +253,27 @@ async def enrich_vulnrichment(
             ttl_seconds=ttl_seconds,
             timeout_seconds=12.0,
             force_refresh=force_refresh,
-            respect_circuit_breaker=False,
+            respect_circuit_breaker=True,
+            allowed_hosts=["cveawg.mitre.org"],
         )
         if res.cached_304 or res.cached_ttl:
             cached_hits += 1
-        if res.ok and res.text:
+        if res.rate_limited:
+            stats["rate_limited"] += 1
+        if not res.ok:
+            if res.status_code != 404:
+                stats["fetch_errors"] += 1
+            return
+        if res.text:
             try:
                 results[cve] = parse_vulnrichment_response(res.text)
-            except Exception:
-                pass
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).warning("Vulnrichment parse error for %s: %s", cve, exc)
+                stats["parse_errors"] += 1
 
     await asyncio.gather(*[_one(c) for c in cves])
-    return results, len(results), cached_hits
+    return results, len(results), cached_hits, stats
 
 
 async def enrich_osv(
@@ -269,10 +281,11 @@ async def enrich_osv(
     cves: list[str],
     ttl_seconds: int = 43200,
     force_refresh: bool = False,
-) -> tuple[dict[str, dict[str, Any]], int, int]:
+) -> tuple[dict[str, dict[str, Any]], int, int, dict[str, int]]:
     """Enrichit les CVE prioritaires via OSV.dev pour récupérer les PURL / écosystèmes."""
     results: dict[str, dict[str, Any]] = {}
     cached_hits = 0
+    stats = {"fetch_errors": 0, "parse_errors": 0, "rate_limited": 0}
 
     async def _one(cve: str) -> None:
         nonlocal cached_hits
@@ -284,17 +297,26 @@ async def enrich_osv(
             ttl_seconds=ttl_seconds,
             timeout_seconds=10.0,
             force_refresh=force_refresh,
-            respect_circuit_breaker=False,
+            respect_circuit_breaker=True,
+            allowed_hosts=["api.osv.dev"],
         )
         if res.cached_304 or res.cached_ttl:
             cached_hits += 1
-        if res.ok and res.text:
+        if res.rate_limited:
+            stats["rate_limited"] += 1
+        if not res.ok:
+            if res.status_code != 404:
+                stats["fetch_errors"] += 1
+            return
+        if res.text:
             try:
                 parsed = parse_osv_response(res.text)
                 if parsed.get("purls"):
                     results[cve] = parsed
-            except Exception:
-                pass
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).warning("OSV parse error for %s: %s", cve, exc)
+                stats["parse_errors"] += 1
 
     await asyncio.gather(*[_one(c) for c in cves])
-    return results, len(results), cached_hits
+    return results, len(results), cached_hits, stats

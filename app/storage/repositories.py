@@ -105,6 +105,33 @@ class Repository:
                     (src["source_id"],),
                 ).fetchone()
                 if existing:
+                    conn.execute(
+                        """
+                        UPDATE sources_config SET
+                            name = ?,
+                            category = ?,
+                            parser = ?,
+                            url = ?,
+                            ttl_seconds = ?,
+                            timeout_seconds = ?,
+                            weight = ?,
+                            config_json = ?,
+                            updated_at = ?
+                        WHERE source_id = ?
+                        """,
+                        (
+                            src["name"],
+                            src["category"],
+                            src["parser"],
+                            src["url"],
+                            int(src.get("ttl_seconds", 900)),
+                            int(src.get("timeout_seconds", 15)),
+                            float(src.get("weight", 1.0)),
+                            _json_dumps(src.get("config", {})),
+                            now,
+                            src["source_id"],
+                        ),
+                    )
                     continue
                 conn.execute(
                     """

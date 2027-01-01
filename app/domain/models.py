@@ -1,4 +1,4 @@
-"""Modèles typés du domaine VigiSignal v2."""
+"""Modèles typés du domaine VigiSignal v3."""
 
 from __future__ import annotations
 
@@ -19,10 +19,12 @@ class RawItem:
     vendor_hint: str | None = None
     product_hint: str | None = None
     cvss_score: float | None = None
+    cvss_vector: str | None = None
     cwes: list[str] = field(default_factory=list)
     cpes: list[str] = field(default_factory=list)
     purls: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
+    structured_flags: dict[str, Any] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -38,10 +40,12 @@ class RawItem:
             "vendor_hint": self.vendor_hint,
             "product_hint": self.product_hint,
             "cvss_score": self.cvss_score,
+            "cvss_vector": self.cvss_vector,
             "cwes": self.cwes,
             "cpes": self.cpes,
             "purls": self.purls,
             "tags": self.tags,
+            "structured_flags": self.structured_flags,
             "raw": self.raw,
         }
 
@@ -57,3 +61,4 @@ class AttributionResult:
     downstream_entries: list[dict[str, Any]] = field(default_factory=list)
     canonical_key: str = ""
     ambiguous: bool = False
+    contradictions: list[dict[str, str]] = field(default_factory=list)

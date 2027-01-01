@@ -164,7 +164,9 @@ def test_parse_cisa_kev_nvd_enisa_msrc_ubuntu_redhat():
         }
     )
     res_msrc = parse_source_payload({"source_id": "msrc_cvrf", "parser": "msrc_cvrf", "config": {}}, msrc)
-    assert "active_exploitation" in res_msrc[0].tags
+    assert res_msrc[0].structured_flags.get("active_exploitation") is True
+    assert res_msrc[0].structured_flags.get("exploitation_source") == "msrc_cvrf"
+    assert res_msrc[0].structured_flags.get("publicly_disclosed") is True
 
     usn = json.dumps(
         {

@@ -1,25 +1,37 @@
-# Catalogue déclaratif des sources VigiSignal v2
-# 27 sources v1 vérifiées + 7 sources précoces vérifiées (+ 1 corroboration optionnelle)
-# Catégories : state (État/CERT), vendor (Éditeur/PSIRT), early (Signal précoce), enrichment (Enrichissement)
+# Catalogue déclaratif des sources VigiSignal v3
+# Métadonnées de vérité :
+#   org            : organisation émettrice (pour compter les sources indépendantes)
+#   role           : primary (éditeur/chercheur/terrain/PoC vérifié) | reference (KEV/NVD/CERT-FR/EPSS/Vulnrichment) | relay (miroir/distro/CERT tiers)
+#   reference_feed : kev | nvd | certfr | epss (contrôle la fraîcheur globale et les bandeaux dégradés)
+#   allowed_hosts  : liste blanche stricte d'hôtes autorisés (anti-SSRF)
+#   reliability    : fiabilité déclarée (0.6 - 1.5), utilisée pour pondérer la confiance
 
 defaults:
   ttl_seconds: 900
   timeout_seconds: 15
   weight: 1.0
+  reliability: 1.0
+  role: relay
+  org: unknown
 
 sources:
   # =========================================================================
-  # 12 SOURCES ÉTATIQUES / CERTS (v1)
+  # 12 SOURCES ÉTATIQUES / CERTS
   # =========================================================================
   - source_id: certfr_alertes
     name: "CERT-FR Alertes"
     category: state
+    org: ANSSI
+    role: reference
+    reference_feed: certfr
     parser: certfr_rss
     url: "https://www.cert.ssi.gouv.fr/alerte/feed/"
+    allowed_hosts: ["www.cert.ssi.gouv.fr", "cert.cyber.gouv.fr"]
     enabled: true
     ttl_seconds: 600
     timeout_seconds: 15
     weight: 1.4
+    reliability: 1.4
     config:
       enrich_json: true
       is_certfr: true
@@ -28,12 +40,17 @@ sources:
   - source_id: certfr_avis
     name: "CERT-FR Avis"
     category: state
+    org: ANSSI
+    role: reference
+    reference_feed: certfr
     parser: certfr_rss
     url: "https://www.cert.ssi.gouv.fr/avis/feed/"
+    allowed_hosts: ["www.cert.ssi.gouv.fr", "cert.cyber.gouv.fr"]
     enabled: true
     ttl_seconds: 900
     timeout_seconds: 15
     weight: 1.2
+    reliability: 1.2
     config:
       enrich_json: true
       is_certfr: true
@@ -42,51 +59,71 @@ sources:
   - source_id: certfr_cti
     name: "CERT-FR CTI"
     category: state
+    org: ANSSI
+    role: reference
     parser: certfr_rss
     url: "https://www.cert.ssi.gouv.fr/cti/feed/"
+    allowed_hosts: ["www.cert.ssi.gouv.fr", "cert.cyber.gouv.fr"]
     enabled: true
     ttl_seconds: 1800
     timeout_seconds: 15
     weight: 1.3
+    reliability: 1.3
     config:
       enrich_json: false
       is_certfr: true
       severity_hint: cti
 
   - source_id: cisa_kev
-    name: "CISA KEV"
+    name: "CISA KEV (catalogue complet)"
     category: state
+    org: CISA
+    role: reference
+    reference_feed: kev
     parser: cisa_kev
     url: "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+    allowed_hosts: ["www.cisa.gov"]
     enabled: true
     ttl_seconds: 1800
-    timeout_seconds: 20
+    timeout_seconds: 25
     weight: 1.5
+    reliability: 1.5
     config:
-      max_items: 80
+      full_catalog: true
+      recent_obs_days: 90
 
   - source_id: nvd_api
     name: "NIST NVD API 2.0"
     category: state
+    org: NIST
+    role: reference
+    reference_feed: nvd
     parser: nvd_api
     url: "https://services.nvd.nist.gov/rest/json/cves/2.0"
+    allowed_hosts: ["services.nvd.nist.gov"]
     enabled: true
     ttl_seconds: 1800
     timeout_seconds: 25
     weight: 1.1
+    reliability: 1.2
     config:
       days_back: 7
       results_per_page: 200
+      max_pages: 3
 
   - source_id: enisa_euvd
     name: "ENISA EUVD"
     category: state
+    org: ENISA
+    role: relay
     parser: enisa_euvd
     url: "https://euvdservices.enisa.europa.eu/api/lastvulnerabilities"
+    allowed_hosts: ["euvdservices.enisa.europa.eu"]
     enabled: true
     ttl_seconds: 900
     timeout_seconds: 20
     weight: 1.3
+    reliability: 1.25
     config:
       extra_urls:
         - "https://euvdservices.enisa.europa.eu/api/criticalvulnerabilities"
@@ -95,184 +132,248 @@ sources:
   - source_id: bsi_certbund
     name: "BSI CERT-Bund WID"
     category: state
+    org: BSI
+    role: relay
     parser: rss_generic
     url: "https://wid.cert-bund.de/content/public/securityAdvisory/rss"
+    allowed_hosts: ["wid.cert-bund.de"]
     enabled: true
     ttl_seconds: 900
     timeout_seconds: 15
     weight: 1.1
+    reliability: 1.05
 
   - source_id: ncsc_nl
     name: "NCSC-NL"
     category: state
+    org: NCSC-NL
+    role: relay
     parser: rss_generic
     url: "https://advisories.ncsc.nl/rss/advisories"
+    allowed_hosts: ["advisories.ncsc.nl"]
     enabled: true
     ttl_seconds: 900
     timeout_seconds: 15
     weight: 1.1
+    reliability: 1.05
 
   - source_id: cccs_canada
     name: "CCCS Canada FR"
     category: state
+    org: CCCS
+    role: relay
     parser: rss_generic
     url: "https://www.cyber.gc.ca/api/cccs/rss/v1/get?feed=alerts_advisories&lang=fr"
+    allowed_hosts: ["www.cyber.gc.ca"]
     enabled: true
     ttl_seconds: 900
     timeout_seconds: 15
     weight: 1.1
+    reliability: 1.05
 
   - source_id: ncsc_uk
     name: "NCSC-UK"
     category: state
+    org: NCSC-UK
+    role: relay
     parser: rss_generic
     url: "https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml"
+    allowed_hosts: ["www.ncsc.gov.uk"]
     enabled: true
     ttl_seconds: 1800
     timeout_seconds: 15
     weight: 1.1
+    reliability: 1.05
 
   - source_id: jvn_japan
     name: "JVN / IPA Japon"
     category: state
+    org: JVN
+    role: relay
     parser: rss_generic
     url: "https://jvndb.jvn.jp/en/rss/jvndb_new.rdf"
+    allowed_hosts: ["jvndb.jvn.jp"]
     enabled: true
     ttl_seconds: 1800
     timeout_seconds: 18
     weight: 1.0
+    reliability: 1.0
 
   - source_id: circl_last
     name: "CIRCL Vulnerability-Lookup"
     category: state
+    org: CIRCL
+    role: relay
     parser: circl_last
     url: "https://vulnerability.circl.lu/api/last/15?source=cve"
+    allowed_hosts: ["vulnerability.circl.lu"]
     enabled: true
     ttl_seconds: 600
     timeout_seconds: 20
     weight: 1.2
+    reliability: 1.1
 
   # =========================================================================
-  # 13 SOURCES ÉDITEURS / PSIRTs (v1)
+  # 13 SOURCES ÉDITEURS / PSIRTs
   # =========================================================================
   - source_id: msrc_cvrf
     name: "Microsoft MSRC CVRF v3.0"
     category: vendor
+    org: Microsoft
+    role: primary
     parser: msrc_cvrf
     url: "https://api.msrc.microsoft.com/cvrf/v3.0/updates"
+    allowed_hosts: ["api.msrc.microsoft.com"]
     enabled: true
     ttl_seconds: 21600
     timeout_seconds: 30
     weight: 1.2
+    reliability: 1.35
     config:
       vendor_hint: Microsoft
-      max_vulns: 60
+      max_vulns: 80
 
   - source_id: redhat_cve
     name: "Red Hat Security Data"
     category: vendor
+    org: "Red Hat"
+    role: relay
     parser: redhat_cve
     url: "https://access.redhat.com/hydra/rest/securitydata/cve.json?per_page=40"
+    allowed_hosts: ["access.redhat.com"]
     enabled: true
     ttl_seconds: 1200
     timeout_seconds: 20
     weight: 1.1
+    reliability: 1.1
     config:
       vendor_hint: "Red Hat"
 
   - source_id: ubuntu_usn
     name: "Canonical Ubuntu USN"
     category: vendor
+    org: Canonical
+    role: relay
     parser: ubuntu_usn
     url: "https://ubuntu.com/security/notices.json?limit=20"
+    allowed_hosts: ["ubuntu.com"]
     enabled: true
     ttl_seconds: 1200
     timeout_seconds: 20
     weight: 1.0
+    reliability: 1.0
     config:
       vendor_hint: Canonical
 
   - source_id: debian_dsa
     name: "Debian DSA"
     category: vendor
+    org: Debian
+    role: relay
     parser: rss_generic
     url: "https://www.debian.org/security/dsa-long"
+    allowed_hosts: ["www.debian.org"]
     enabled: true
     ttl_seconds: 1800
     timeout_seconds: 15
     weight: 1.0
+    reliability: 1.0
     config:
       vendor_hint: Debian
 
   - source_id: cisco_psirt
     name: "Cisco PSIRT"
     category: vendor
+    org: Cisco
+    role: primary
     parser: rss_generic
     url: "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml"
+    allowed_hosts: ["sec.cloudapps.cisco.com"]
     enabled: true
     ttl_seconds: 1200
     timeout_seconds: 18
     weight: 1.2
+    reliability: 1.35
     config:
       vendor_hint: Cisco
 
   - source_id: fortinet_psirt
     name: "Fortinet PSIRT"
     category: vendor
+    org: Fortinet
+    role: primary
     parser: rss_generic
     url: "https://filestore.fortinet.com/fortiguard/rss/ir.xml"
+    allowed_hosts: ["filestore.fortinet.com"]
     enabled: true
     ttl_seconds: 1200
     timeout_seconds: 18
     weight: 1.3
+    reliability: 1.4
     config:
       vendor_hint: Fortinet
 
   - source_id: paloalto_psirt
     name: "Palo Alto Networks PSIRT"
     category: vendor
+    org: "Palo Alto Networks"
+    role: primary
     parser: rss_generic
     url: "https://security.paloaltonetworks.com/rss.xml"
+    allowed_hosts: ["security.paloaltonetworks.com"]
     enabled: true
     ttl_seconds: 1200
     timeout_seconds: 18
     weight: 1.3
+    reliability: 1.4
     config:
       vendor_hint: "Palo Alto Networks"
 
   - source_id: aws_bulletins
     name: "AWS Security Bulletins"
     category: vendor
+    org: AWS
+    role: primary
     parser: rss_generic
     url: "https://aws.amazon.com/security/security-bulletins/rss/feed/"
+    allowed_hosts: ["aws.amazon.com"]
     enabled: true
     ttl_seconds: 1800
     timeout_seconds: 15
     weight: 1.0
+    reliability: 1.2
     config:
       vendor_hint: AWS
 
   - source_id: oracle_cpu
     name: "Oracle CPU"
     category: vendor
+    org: Oracle
+    role: primary
     parser: rss_generic
     url: "https://www.oracle.com/ocom/groups/public/@otn/documents/webcontent/rss-otn-sec.xml"
+    allowed_hosts: ["www.oracle.com"]
     enabled: true
     ttl_seconds: 3600
     timeout_seconds: 18
     weight: 1.1
+    reliability: 1.25
     config:
       vendor_hint: Oracle
 
   - source_id: linux_kernel_cve
     name: "Linux Kernel CVE Announce"
     category: vendor
+    org: "Linux Kernel"
+    role: primary
     parser: rss_generic
     url: "https://lore.kernel.org/linux-cve-announce/new.atom"
+    allowed_hosts: ["lore.kernel.org"]
     enabled: true
     ttl_seconds: 900
     timeout_seconds: 20
     weight: 1.0
+    reliability: 1.1
     config:
       vendor_hint: Linux
       product_hint: "Linux Kernel"
@@ -281,12 +382,16 @@ sources:
   - source_id: gitlab_security
     name: "GitLab Security Releases"
     category: vendor
+    org: GitLab
+    role: primary
     parser: rss_generic
     url: "https://about.gitlab.com/security-releases.xml"
+    allowed_hosts: ["about.gitlab.com", "docs.gitlab.com"]
     enabled: true
     ttl_seconds: 1800
     timeout_seconds: 15
     weight: 1.2
+    reliability: 1.3
     config:
       vendor_hint: GitLab
       product_hint: GitLab
@@ -294,12 +399,16 @@ sources:
   - source_id: jenkins_security
     name: "Jenkins Security"
     category: vendor
+    org: Jenkins
+    role: primary
     parser: rss_generic
     url: "https://www.jenkins.io/security/advisories/rss.xml"
+    allowed_hosts: ["www.jenkins.io"]
     enabled: true
     ttl_seconds: 1800
     timeout_seconds: 15
     weight: 1.1
+    reliability: 1.25
     config:
       vendor_hint: Jenkins
       product_hint: Jenkins
@@ -307,28 +416,36 @@ sources:
   - source_id: chrome_releases
     name: "Google Chrome Releases"
     category: vendor
+    org: Google
+    role: primary
     parser: rss_generic
-    url: "https://chromereleases.googleblog.com/feeds/posts/default"
+    url: "https://feeds.feedburner.com/GoogleChromeReleases"
+    allowed_hosts: ["feeds.feedburner.com", "chromereleases.googleblog.com"]
     enabled: true
     ttl_seconds: 1800
     timeout_seconds: 15
     weight: 1.2
+    reliability: 1.3
     config:
       vendor_hint: Google
       product_hint: Chrome
 
   # =========================================================================
-  # 7 NOUVELLES SOURCES DE SIGNAUX PRÉCOCES (v2) + 1 CORROBORATION
+  # 7 SOURCES DE SIGNAUX PRÉCOCES + 1 CORROBORATION
   # =========================================================================
   - source_id: zdi_upcoming
     name: "ZDI Upcoming (pré-correctif)"
     category: early
+    org: ZDI
+    role: primary
     parser: zdi_rss
     url: "https://www.zerodayinitiative.com/rss/upcoming/"
+    allowed_hosts: ["www.zerodayinitiative.com"]
     enabled: true
     ttl_seconds: 1800
     timeout_seconds: 18
     weight: 1.25
+    reliability: 1.3
     config:
       upcoming: true
       max_items: 40
@@ -336,12 +453,16 @@ sources:
   - source_id: zdi_published
     name: "ZDI Published"
     category: early
+    org: ZDI
+    role: primary
     parser: zdi_rss
     url: "https://www.zerodayinitiative.com/rss/published/"
+    allowed_hosts: ["www.zerodayinitiative.com"]
     enabled: true
     ttl_seconds: 1200
     timeout_seconds: 18
     weight: 1.2
+    reliability: 1.3
     config:
       upcoming: false
       max_items: 40
@@ -349,102 +470,139 @@ sources:
   - source_id: oss_security
     name: "oss-security (Openwall)"
     category: early
+    org: Openwall
+    role: primary
     parser: oss_security_rss
     url: "https://seclists.org/rss/oss-sec.rss"
+    allowed_hosts: ["seclists.org"]
     enabled: true
     ttl_seconds: 900
     timeout_seconds: 15
     weight: 1.15
+    reliability: 1.15
     config:
       max_items: 40
 
   - source_id: circl_sightings
     name: "CIRCL Sightings (terrain)"
     category: early
+    org: "CIRCL-Sightings"
+    role: primary
     parser: circl_sightings
-    url: "https://vulnerability.circl.lu/api/sighting/?limit=60"
+    url: "https://vulnerability.circl.lu/api/sighting/?limit=80"
+    allowed_hosts: ["vulnerability.circl.lu"]
     enabled: true
     ttl_seconds: 600
     timeout_seconds: 20
     weight: 1.3
+    reliability: 1.3
 
   - source_id: nuclei_templates
     name: "Nuclei Templates (scan masse)"
     category: early
+    org: ProjectDiscovery
+    role: primary
     parser: github_atom_cve
     url: "https://github.com/projectdiscovery/nuclei-templates/commits/main.atom"
+    allowed_hosts: ["github.com"]
     enabled: true
     ttl_seconds: 600
     timeout_seconds: 15
     weight: 1.2
+    reliability: 1.3
     config:
       signal_tag: nuclei
 
   - source_id: exploit_db
     name: "Exploit-DB RSS"
     category: early
+    org: Exploit-DB
+    role: primary
     parser: exploit_db_rss
     url: "https://www.exploit-db.com/rss.xml"
+    allowed_hosts: ["www.exploit-db.com"]
     enabled: true
     ttl_seconds: 1200
     timeout_seconds: 18
     weight: 1.15
+    reliability: 1.2
     config:
       max_items: 40
 
   - source_id: cvelist_v5
     name: "CVEProject cvelistV5"
     category: early
+    org: CVEProject
+    role: relay
     parser: github_atom_cve
     url: "https://github.com/CVEProject/cvelistV5/commits/main.atom"
+    allowed_hosts: ["github.com"]
     enabled: true
     ttl_seconds: 600
     timeout_seconds: 15
-    weight: 1.0
+    weight: 0.9
+    reliability: 1.0
     config:
       signal_tag: cna_v5
 
   - source_id: poc_in_github
-    name: "PoC-in-GitHub (corroboration)"
+    name: "PoC-in-GitHub (indice faible)"
     category: early
+    org: PoC-in-GitHub
+    role: relay
     parser: github_atom_cve
     url: "https://github.com/nomi-sec/PoC-in-GitHub/commits/master.atom"
+    allowed_hosts: ["github.com"]
     enabled: false
     ttl_seconds: 1200
     timeout_seconds: 15
-    weight: 0.8
+    weight: 0.6
+    reliability: 0.6
     config:
-      signal_tag: poc
+      signal_tag: poc_hint
 
   # =========================================================================
-  # 3 SOURCES D'ENRICHISSEMENT PRÉDICTIF (2 v1 + OSV.dev v2)
+  # 3 SOURCES D'ENRICHISSEMENT PRÉDICTIF
   # =========================================================================
   - source_id: first_epss
-    name: "FIRST.org EPSS (30j)"
+    name: "FIRST.org EPSS (CSV quotidien complet)"
     category: enrichment
+    org: FIRST
+    role: reference
+    reference_feed: epss
     parser: first_epss
-    url: "https://api.first.org/data/v1/epss"
+    url: "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz"
+    allowed_hosts: ["epss.empiricalsecurity.com", "api.first.org"]
     enabled: true
-    ttl_seconds: 21600
-    timeout_seconds: 20
+    ttl_seconds: 72000
+    timeout_seconds: 25
     weight: 1.0
+    reliability: 1.35
 
   - source_id: cve_vulnrichment
     name: "CVE.org / CISA Vulnrichment"
     category: enrichment
+    org: CISA-ADP
+    role: reference
     parser: cve_vulnrichment
     url: "https://cveawg.mitre.org/api/cve/"
+    allowed_hosts: ["cveawg.mitre.org"]
     enabled: true
     ttl_seconds: 21600
     timeout_seconds: 15
     weight: 1.0
+    reliability: 1.3
 
   - source_id: osv_dev
     name: "OSV.dev (PURL / écosystème)"
     category: enrichment
+    org: OSV
+    role: relay
     parser: osv_dev
     url: "https://api.osv.dev/v1/vulns/"
+    allowed_hosts: ["api.osv.dev"]
     enabled: true
     ttl_seconds: 43200
     timeout_seconds: 12
     weight: 1.0
+    reliability: 1.15

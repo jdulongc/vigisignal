@@ -3,29 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VigiSignal v2 — Veille prédictive des signaux faibles</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; object-src 'none'">
+<title>VigiSignal v3 — Veille globale des signaux faibles</title>
 <style>
   :root {
-    --bg: #0b1120;
-    --bg-elev: #111a2e;
+    --bg: #0a1020;
+    --bg-elev: #10192d;
     --bg-card: #15213a;
-    --bg-hover: #1c2c4d;
-    --border: #253455;
-    --text: #e6edf7;
-    --text-muted: #93a4c3;
+    --bg-hover: #1b2b4b;
+    --border: #253657;
+    --text: #e8eef8;
+    --text-muted: #94a6c5;
     --accent: #3b82f6;
     --accent-soft: rgba(59,130,246,0.16);
-    --imm: #f43f5e;
-    --imm-bg: rgba(244,63,94,0.16);
-    --em: #f59e0b;
-    --em-bg: rgba(245,158,11,0.16);
-    --su: #38bdf8;
-    --su-bg: rgba(56,189,248,0.16);
-    --fa: #64748b;
-    --fa-bg: rgba(100,116,139,0.18);
+    --red: #f43f5e;
+    --red-bg: rgba(244,63,94,0.16);
+    --amb: #f59e0b;
+    --amb-bg: rgba(245,158,11,0.16);
+    --blu: #38bdf8;
+    --blu-bg: rgba(56,189,248,0.16);
+    --gry: #64748b;
+    --gry-bg: rgba(100,116,139,0.2);
     --ok: #10b981;
     --ok-bg: rgba(16,185,129,0.16);
-    --shadow: 0 10px 30px rgba(0,0,0,0.32);
+    --shadow: 0 12px 32px rgba(0,0,0,0.38);
     --radius: 12px;
   }
   [data-theme="light"] {
@@ -33,12 +34,12 @@
     --bg-elev: #ffffff;
     --bg-card: #ffffff;
     --bg-hover: #f8fafc;
-    --border: #d7e0ec;
+    --border: #d5dfec;
     --text: #0f172a;
     --text-muted: #52627b;
     --accent: #2563eb;
     --accent-soft: rgba(37,99,235,0.10);
-    --shadow: 0 6px 20px rgba(15,23,42,0.08);
+    --shadow: 0 8px 24px rgba(15,23,42,0.10);
   }
   * { box-sizing: border-box; }
   body {
@@ -50,160 +51,142 @@
   }
   a { color: var(--accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .muted { color: var(--text-muted); font-size: 12px; }
   .topbar {
     position: sticky; top: 0; z-index: 40;
     display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-    padding: 12px 22px; background: var(--bg-elev); border-bottom: 1px solid var(--border);
-    box-shadow: var(--shadow);
+    padding: 11px 20px; background: var(--bg-elev); border-bottom: 1px solid var(--border);
   }
-  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 11px; }
   .logo {
-    width: 36px; height: 36px; border-radius: 10px;
-    background: linear-gradient(135deg, #2563eb, #f43f5e);
+    width: 34px; height: 34px; border-radius: 9px;
+    background: linear-gradient(135deg, #2563eb, #f59e0b);
     display: flex; align-items: center; justify-content: center;
-    color: #fff; font-weight: 800; font-size: 16px; letter-spacing: -0.04em;
+    color: #fff; font-weight: 800; font-size: 14px;
   }
-  .brand h1 { margin: 0; font-size: 18px; letter-spacing: -0.02em; }
+  .brand h1 { margin: 0; font-size: 16.5px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .brand .sub { font-size: 11.5px; color: var(--text-muted); }
   .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .nav { display: flex; gap: 6px; padding: 10px 20px 0; max-width: 1520px; margin: 0 auto; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+  .tab {
+    padding: 8px 14px; border-radius: 8px 8px 0 0; font-size: 13px; font-weight: 600;
+    color: var(--text-muted); background: transparent; border: 1px solid transparent; border-bottom: none; cursor: pointer;
+  }
+  .tab:hover { color: var(--text); background: var(--bg-card); }
+  .tab.active { color: var(--text); background: var(--bg-card); border-color: var(--border); }
   .btn {
     border: 1px solid var(--border); background: var(--bg-card); color: var(--text);
-    padding: 7px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
-    cursor: pointer; transition: 0.15s ease;
+    padding: 6px 11px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
   }
   .btn:hover { background: var(--bg-hover); border-color: var(--accent); }
   .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .btn-primary:hover { filter: brightness(1.08); }
-  .pill {
-    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
-    border-radius: 999px; font-size: 11.5px; font-weight: 600;
+  .btn-ok { border-color: var(--ok); color: var(--ok); background: var(--ok-bg); }
+  .btn-bad { border-color: var(--red); color: var(--red); background: var(--red-bg); }
+  .btn-sm { padding: 4px 8px; font-size: 11.5px; }
+  .banner-wrap { max-width: 1520px; margin: 10px auto 0; padding: 0 20px; }
+  .banner-warn {
+    background: var(--amb-bg); border: 1px solid var(--amb); color: var(--text);
+    border-radius: 10px; padding: 9px 14px; font-size: 12.5px; margin-bottom: 8px;
   }
-  .pill-ok { background: var(--ok-bg); color: var(--ok); }
-  .pill-imm { background: var(--imm-bg); color: var(--imm); }
-  .pill-em { background: var(--em-bg); color: var(--em); }
-  .pill-su { background: var(--su-bg); color: var(--su); }
-  .pill-fa { background: var(--fa-bg); color: var(--text-muted); }
-  .container { max-width: 1460px; margin: 0 auto; padding: 18px 22px 48px; }
-  .kpis {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-    gap: 12px; margin-bottom: 16px;
-  }
-  .kpi {
-    background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 14px 16px; position: relative;
-  }
-  .kpi .lbl {
-    font-size: 11.5px; color: var(--text-muted); text-transform: uppercase;
-    letter-spacing: 0.04em; font-weight: 600; display: flex; justify-content: space-between; align-items: center;
-  }
-  .kpi .val { font-size: 26px; font-weight: 800; margin-top: 6px; letter-spacing: -0.02em; }
-  .kpi .hint { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
-  .info-dot {
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--border);
-    font-size: 10px; color: var(--text-muted); cursor: help;
-  }
-  .tabs {
-    display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border);
-    margin-bottom: 18px; padding-bottom: 8px;
-  }
-  .tab {
-    padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
-    color: var(--text-muted); background: transparent; border: 1px solid transparent; cursor: pointer;
-  }
-  .tab:hover { color: var(--text); background: var(--bg-card); }
-  .tab.active { color: var(--text); background: var(--accent-soft); border-color: var(--accent); }
+  .container { max-width: 1520px; margin: 0 auto; padding: 16px 20px 60px; }
   .panel { display: none; }
   .panel.active { display: block; }
-  .card {
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px;
+    border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap;
+  }
+  .p-red { background: var(--red-bg); color: var(--red); }
+  .p-amb { background: var(--amb-bg); color: var(--amb); }
+  .p-blu { background: var(--blu-bg); color: var(--blu); }
+  .p-ok { background: var(--ok-bg); color: var(--ok); }
+  .p-gry { background: var(--gry-bg); color: var(--text-muted); }
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px;
+    font-size: 11px; font-weight: 700; background: var(--accent-soft); color: var(--accent); margin: 2px 4px 0 0;
+  }
+  .chip-hot { background: var(--red-bg); color: var(--red); }
+  .chip-amb { background: var(--amb-bg); color: var(--amb); }
+  .triage-layout { display: grid; grid-template-columns: 270px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 960px) { .triage-layout { grid-template-columns: 1fr; } }
+  .sidebar {
     background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 16px; margin-bottom: 16px;
+    padding: 14px; position: sticky; top: 72px;
   }
-  .card h2 { margin: 0 0 10px; font-size: 15.5px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .card h3 { margin: 14px 0 8px; font-size: 13.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
-  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; }
-  .posture-banner {
-    display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px;
-    padding: 16px 18px; border-radius: var(--radius); margin-bottom: 14px;
-    border: 1px solid var(--border); background: linear-gradient(90deg, var(--bg-card), var(--accent-soft));
+  .sidebar h3 { margin: 12px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+  .sidebar h3:first-child { margin-top: 0; }
+  .lane-btn {
+    width: 100%; display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; border-radius: 8px; border: 1px solid transparent;
+    background: transparent; color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; margin-bottom: 4px;
   }
-  .posture-narrative {
-    margin-top: 8px; padding: 10px 12px; border-radius: 8px;
-    background: var(--bg-elev); border-left: 3px solid var(--accent);
-    font-size: 13px; color: var(--text);
+  .lane-btn:hover { background: var(--bg-hover); }
+  .lane-btn.active { background: var(--accent-soft); border-color: var(--accent); }
+  .sidebar input[type="search"], .sidebar select {
+    width: 100%; background: var(--bg-elev); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 9px; font-size: 12.5px; margin-bottom: 8px; outline: none;
   }
-  .tension-box { min-width: 210px; text-align: right; }
-  .tension-val { font-size: 24px; font-weight: 800; line-height: 1.1; }
-  .tension-bar { height: 9px; border-radius: 99px; background: var(--bg); overflow: hidden; margin-top: 6px; border: 1px solid var(--border); }
-  .tension-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--ok), var(--em), var(--imm)); }
-  .driver-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: 12px; margin-bottom: 14px; }
-  .driver-card {
+  .chk { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; cursor: pointer; }
+  .queue-head {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
     background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 13px 14px; border-top: 3px solid var(--border);
+    padding: 10px 14px; margin-bottom: 12px; font-size: 13px;
   }
-  .driver-high { border-top-color: var(--imm); }
-  .driver-medium { border-top-color: var(--em); }
-  .driver-low, .driver-ok { border-top-color: var(--ok); }
-  .driver-head { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 700; }
-  .driver-kpi { font-size: 16px; font-weight: 800; margin: 4px 0 8px; }
-  .driver-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 3px 0; border-top: 1px dashed var(--border); }
-  .driver-row span { color: var(--text-muted); }
-  .rec-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
-  .rec-item { display: flex; align-items: flex-start; gap: 10px; font-size: 12.5px; padding: 8px 10px; background: var(--bg-elev); border-radius: 8px; border: 1px solid var(--border); }
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  th, td { border-bottom: 1px solid var(--border); padding: 9px 10px; text-align: left; vertical-align: top; }
-  th { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
-  tr:hover td { background: var(--bg-hover); }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-  .muted { color: var(--text-muted); font-size: 11.5px; }
-  .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
-  input[type="text"], input[type="search"], select {
-    background: var(--bg-elev); color: var(--text); border: 1px solid var(--border);
-    border-radius: 8px; padding: 7px 10px; font-size: 13px; outline: none;
+  .prod-group {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+    margin-bottom: 12px; overflow: hidden;
   }
-  input[type="search"]:focus, input[type="text"]:focus, select:focus { border-color: var(--accent); }
-  .heat-table { border-collapse: separate; border-spacing: 2px; font-size: 11px; }
-  .heat-table th, .heat-table td { border: none; padding: 4px 5px; text-align: center; }
-  .heat-table .row-lbl { text-align: left; font-weight: 600; max-width: 175px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .heat-cell { min-width: 24px; height: 24px; border-radius: 4px; font-size: 10px; font-weight: 700; }
-  .modal-bg {
-    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.68); z-index: 90;
-    align-items: center; justify-content: center; padding: 18px;
+  .prod-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 10px 14px; background: var(--bg-elev); cursor: pointer; border-bottom: 1px solid var(--border);
+    font-size: 13.5px; font-weight: 700;
   }
-  .modal-bg.open { display: flex; }
-  .modal {
-    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 14px;
-    width: min(860px, 100%); max-height: 90vh; overflow-y: auto; padding: 20px;
-    box-shadow: var(--shadow);
+  .prod-head:hover { background: var(--bg-hover); }
+  .prod-body { padding: 10px 12px; display: grid; gap: 10px; }
+  .sig-card {
+    border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+    background: var(--bg-elev); transition: border-color 0.12s ease;
   }
-  .bar-track { height: 8px; border-radius: 99px; background: var(--bg); overflow: hidden; }
-  .bar-fill { height: 100%; background: var(--accent); border-radius: 99px; }
-  .dim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 12px 0; }
-  .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
-  .guide-box { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
-  .guide-box h4 { margin: 0 0 6px; font-size: 14px; }
-  .svg-wrap { width: 100%; overflow-x: auto; }
-  .chart-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 6px 0 10px; font-size: 12px; color: var(--text-muted); }
-  .chart-legend-item { display: inline-flex; align-items: center; gap: 6px; }
-  .legend-swatch { display: inline-block; width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; }
-  .chart-legend-item.dimmed { opacity: 0.45; text-decoration: line-through; }
-  .chart-caption { font-size: 12px; color: var(--text-muted); margin: -4px 0 8px; }
-  .tag { display: inline-block; padding: 2px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600; margin: 1px 2px 1px 0; border: 1px solid var(--border); color: var(--text-muted); }
-  .tag-pre { border-color: var(--em); color: var(--em); }
-  .tag-nuc { border-color: var(--imm); color: var(--imm); }
-  .tag-ok { border-color: var(--ok); color: var(--ok); }
-  .cve-link { color: var(--accent); font-weight: 700; text-decoration: none; }
-  .cve-link:hover { text-decoration: underline; }
-  .ext-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .ext-link-btn {
-    display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 7px;
-    border: 1px solid var(--border); background: var(--bg-card); color: var(--accent);
-    font-size: 11.5px; font-weight: 600; text-decoration: none; transition: 0.15s ease;
+  .sig-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .sig-card.lane-confirmed { border-left: 4px solid var(--red); }
+  .sig-card.lane-early { border-left: 4px solid var(--amb); }
+  .sig-card.lane-context { border-left: 4px solid var(--gry); }
+  .sig-row1 { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .sig-title { font-size: 14px; font-weight: 700; margin: 2px 0 4px; }
+  .sig-meta { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+  .sig-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; align-items: center; }
+  .cve-link { color: var(--accent); font-weight: 700; }
+  .drawer-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.48); z-index: 80; }
+  .drawer-bg.open { display: block; }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(680px, 96vw);
+    background: var(--bg-elev); border-left: 1px solid var(--border); box-shadow: var(--shadow);
+    z-index: 90; overflow-y: auto; padding: 20px 22px 40px; transform: translateX(100%);
+    transition: transform 0.18s ease;
   }
-  .ext-link-btn:hover { background: var(--bg-hover); border-color: var(--accent); text-decoration: none; }
+  .drawer.open { transform: translateX(0); }
+  .drawer h3 { margin: 16px 0 8px; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+  .dim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-top: 8px; }
+  .box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; font-size: 12.5px; }
+  .ai-box { background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 9px; padding: 10px 12px; margin-top: 10px; font-size: 12.5px; }
+  .warn-box { background: var(--amb-bg); border: 1px solid var(--amb); border-radius: 9px; padding: 8px 12px; margin-top: 8px; font-size: 12px; }
+  .ext-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+  .card h2 { margin: 0 0 10px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { border-bottom: 1px solid var(--border); padding: 8px 9px; text-align: left; vertical-align: top; }
+  th { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 700; }
+  .chart-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 6px 0 8px; font-size: 12px; color: var(--text-muted); }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 3px; }
+  .legend-item.dimmed { opacity: 0.45; text-decoration: line-through; }
+  .pagination { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 14px; }
+  .empty { background: var(--bg-card); border: 1px dashed var(--border); border-radius: var(--radius); padding: 26px; text-align: center; color: var(--text-muted); }
   mark { background: rgba(245,158,11,0.35); color: inherit; border-radius: 3px; padding: 0 2px; }
-  .toast { position: fixed; bottom: 18px; right: 18px; background: var(--bg-elev); border: 1px solid var(--accent); padding: 10px 14px; border-radius: 10px; z-index: 100; display: none; box-shadow: var(--shadow); }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--bg-elev); border: 1px solid var(--accent); padding: 9px 16px; border-radius: 999px; z-index: 120; display: none; box-shadow: var(--shadow); font-size: 12.5px; }
   .toast.show { display: block; }
+  .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
 </style>
 </head>
 <body>
@@ -211,894 +194,864 @@
   <div class="brand">
     <div class="logo">VS</div>
     <div>
-      <h1>VigiSignal v2 <span class="pill pill-su" id="modeBadge">Live</span></h1>
-      <div class="sub">Veille prédictive des vulnérabilités · Signaux faibles pré-KEV &amp; pré-CERT-FR</div>
+      <h1>VigiSignal v3 <span class="pill p-blu" id="modeBadge">Live</span> <span class="muted mono" id="rulesBadge"></span></h1>
+      <div class="sub" id="lastRunLabel">Chargement…</div>
     </div>
   </div>
   <div class="top-actions">
-    <span class="muted" id="lastRunLabel">Chargement…</span>
-    <button class="btn" id="btnTheme" title="Basculer thème clair/sombre">◐ Thème</button>
-    <button class="btn" id="btnExportMd">↓ Note MD</button>
-    <a class="btn" id="btnRss" href="/api/feed/imminent.xml" target="_blank">RSS Imminents</a>
-    <button class="btn btn-primary" id="btnCollect">↻ Collecter</button>
+    <button class="btn" id="btnTheme">Thème</button>
+    <a class="btn" id="btnExportMd" href="synthese_vigisignal.md" target="_blank" rel="noopener noreferrer">Markdown</a>
+    <a class="btn" id="btnExportPdf" href="synthese_vigisignal.pdf" target="_blank" rel="noopener noreferrer">PDF</a>
+    <a class="btn" id="btnExportRss" href="early.xml" target="_blank" rel="noopener noreferrer">RSS Précoce</a>
   </div>
 </header>
 
+<div class="banner-wrap" id="globalBanners"></div>
+
+<nav class="nav">
+  <button class="tab active" data-tab="triage">À trier</button>
+  <button class="tab" data-tab="health">Santé &amp; mesure</button>
+  <button class="tab" data-tab="trends">Tendances</button>
+  <button class="tab" data-tab="guide">Guide</button>
+</nav>
+
 <main class="container">
-  <section class="kpis" id="kpiRow"></section>
+  <!-- ÉCRAN 1 : À TRIER -->
+  <section class="panel active" id="panel-triage">
+    <div class="triage-layout">
+      <aside class="sidebar">
+        <h3>Files (veille globale)</h3>
+        <button class="lane-btn active" data-lane="early_signal"><span>🟠 Signal précoce</span><span class="pill p-amb" id="cntEarly">0</span></button>
+        <button class="lane-btn" data-lane="confirmed_exploited"><span>🔴 Confirmé exploité</span><span class="pill p-red" id="cntConf">0</span></button>
+        <button class="lane-btn" data-lane="context"><span>⚪ Contexte (bruit)</span><span class="pill p-gry" id="cntCtx">0</span></button>
 
-  <nav class="tabs" role="tablist">
-    <button class="tab active" data-tab="brief">Synthèse exécutive</button>
-    <button class="tab" data-tab="analytics">Cartographie &amp; Heatmaps</button>
-    <button class="tab" data-tab="signals">Signaux &amp; Recherche FTS5</button>
-    <button class="tab" data-tab="deltas">Nouveautés &amp; Délais d'avance</button>
-    <button class="tab" data-tab="clusters">Clusters &amp; Watchlist</button>
-    <button class="tab" data-tab="sources">Sources &amp; Santé</button>
-    <button class="tab" data-tab="guide">Guide d'interprétation</button>
-  </nav>
-
-  <!-- 1. SYNTHÈSE EXÉCUTIVE -->
-  <section class="panel active" id="panel-brief"></section>
-
-  <!-- 2. CARTOGRAPHIE & HEATMAPS -->
-  <section class="panel" id="panel-analytics">
-    <div class="filters">
-      <strong>Vue d'attribution :</strong>
-      <button class="btn btn-primary" id="modeRootBtn">Composant racine (CPE/PURL)</button>
-      <button class="btn" id="modeDownBtn">Éditeurs impactés en aval</button>
-      <span class="muted">Permet de distinguer les failles transverses (ex. OpenJDK, OpenSSL, nginx) de leurs relais équipementiers / distributions.</span>
-    </div>
-    <div class="grid-2">
-      <div class="card">
-        <h2>Heatmap × 14 jours <span class="muted">Intensité &amp; score max</span></h2>
-        <div class="svg-wrap" id="chartHeatmap14"></div>
-      </div>
-      <div class="card">
-        <h2>Heatmap × 6 dimensions de risque <span class="muted">Profil moyen normalisé</span></h2>
-        <div class="svg-wrap" id="chartHeatmap6"></div>
-      </div>
-      <div class="card">
-        <h2>Matrice 4 quadrants CVSS × EPSS <span class="muted">Priorisation exploitabilité réelle</span></h2>
-        <div class="svg-wrap" id="chartMatrix"></div>
-      </div>
-      <div class="card">
-        <h2>Trajectoires EPSS (15 jours) <span class="muted">Top 8 dynamiques Δ7j</span></h2>
-        <div class="svg-wrap" id="chartEpss"></div>
-      </div>
-    </div>
-    <div class="card">
-      <h2>Évolution journalière (14 jours) en barres empilées <label style="font-size:12px;font-weight:500;color:var(--text-muted);display:inline-flex;align-items:center;gap:6px;cursor:pointer;text-transform:none"><input type="checkbox" id="dailyHideFaible"> Masquer « Faible » (zoom sur signaux à suivre)</label></h2>
-      <p class="chart-caption">Nombre de signaux (CVE et avis) publiés ou détectés par jour sur les 14 derniers jours, empilés par niveau de priorité VigiSignal (du bas « Faible » vers le haut « Imminent »). Survolez un segment pour le détail.</p>
-      <div class="svg-wrap" id="chartDaily"></div>
-    </div>
-  </section>
-
-  <!-- 3. SIGNAUX & RECHERCHE FTS5 -->
-  <section class="panel" id="panel-signals">
-    <div class="card">
-      <div class="filters">
-        <input type="search" id="sigSearch" placeholder="Recherche plein texte FTS5 (ex. CVE-2026-, OpenSSL, pré-auth, CWE-78)…" style="min-width:300px; flex:1">
-        <select id="sigLevel">
-          <option value="">Tous les niveaux</option>
-          <option value="Imminent">Imminent (≥ 58)</option>
-          <option value="Émergent">Émergent (40–57)</option>
-          <option value="Surveillance">Surveillance (22–39)</option>
-          <option value="Faible">Faible (&lt; 22)</option>
+        <h3>Filtres</h3>
+        <input type="search" id="fltSearch" placeholder="Rechercher CVE, produit, CWE…">
+        <select id="fltProduct"><option value="">Tous les produits</option></select>
+        <select id="fltExpl">
+          <option value="">Toute exploitation</option>
+          <option value="confirmed">Confirmée</option>
+          <option value="likely">Probable</option>
+          <option value="poc">PoC / précoce</option>
+          <option value="none">Aucune preuve</option>
+          <option value="unknown">Inconnue</option>
         </select>
-        <select id="sigSort" title="Ordre de tri des signaux">
-          <option value="score">Tri : Score ↓</option>
-          <option value="seen">Tri : Plus récents (détection) ↓</option>
-          <option value="published">Tri : Plus récents (publication) ↓</option>
-          <option value="delta7">Tri : Accélération EPSS Δ7j ↓</option>
+        <select id="fltSort">
+          <option value="changed">Tri : Changé ↓ puis priorité</option>
+          <option value="priority">Tri : Priorité ↓</option>
+          <option value="delta7">Tri : Δ EPSS 7 j ↓</option>
           <option value="epss">Tri : EPSS ↓</option>
         </select>
-        <label><input type="checkbox" id="fltPreKev"> Pré-KEV</label>
-        <label><input type="checkbox" id="fltPreCert"> Pré-CERT-FR</label>
-        <label><input type="checkbox" id="fltPreCve"> Pré-CVE</label>
-        <label><input type="checkbox" id="fltReact"> Réactivées</label>
-        <button class="btn" id="btnFilterApply">Filtrer</button>
-      </div>
-      <div style="overflow-x:auto">
-        <table id="signalsTable">
-          <thead>
-            <tr>
-              <th>Score</th>
-              <th>Signal / Résumé</th>
-              <th>Composant racine / Aval</th>
-              <th>CVSS / EPSS / Δ7j</th>
-              <th>Indicateurs</th>
-              <th>Sources</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+        <label class="chk"><input type="checkbox" id="fltChangedOnly"> Changés au dernier run</label>
+        <label class="chk"><input type="checkbox" id="fltShowTriaged"> Inclure masqués (bruit / snoozés)</label>
+        <label class="chk"><input type="checkbox" id="fltGroupProduct" checked> Grouper par produit racine</label>
+        <button class="btn" id="btnResetFilters" style="width:100%;margin-top:4px">Réinitialiser les filtres</button>
+        <div class="muted" style="margin-top:10px;line-height:1.5">
+          Raccourcis : <span class="mono">j/k</span> naviguer · <span class="mono">Enter</span> détail · <span class="mono">p</span> pertinent · <span class="mono">b</span> bruit · <span class="mono">s</span> snooze
+        </div>
+      </aside>
+
+      <div>
+        <div class="queue-head">
+          <div id="queueSummary">Chargement de la file…</div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span class="muted" id="triageStorageHint"></span>
+            <button class="btn btn-sm" id="btnMarkVisited">Marquer comme vu</button>
+          </div>
+        </div>
+        <div id="queueContent"></div>
+        <div class="pagination" id="queuePager"></div>
       </div>
     </div>
   </section>
 
-  <!-- 4. NOUVEAUTÉS & DÉLAIS D'AVANCE -->
-  <section class="panel" id="panel-deltas"></section>
+  <!-- ÉCRAN 3 : SANTÉ & MESURE -->
+  <section class="panel" id="panel-health"></section>
 
-  <!-- 5. CLUSTERS & WATCHLIST -->
-  <section class="panel" id="panel-clusters"></section>
+  <!-- ONGLET SECONDAIRE : TENDANCES -->
+  <section class="panel" id="panel-trends"></section>
 
-  <!-- 6. SOURCES & SANTÉ -->
-  <section class="panel" id="panel-sources"></section>
-
-  <!-- 7. GUIDE D'INTERPRÉTATION -->
+  <!-- GUIDE -->
   <section class="panel" id="panel-guide">
     <div class="card">
-      <h2>Guide d'interprétation VigiSignal v2</h2>
+      <h2>Comprendre VigiSignal v3 en 1 minute</h2>
       <div class="guide-grid">
-        <div class="guide-box">
-          <h4>CVSS vs EPSS vs Δ7j</h4>
-          <p class="muted"><strong>CVSS</strong> mesure la sévérité théorique d'une faille (0–10). <strong>EPSS</strong> estime la probabilité d'exploitation réelle dans les 30 prochains jours (0–100%). <strong>Δ7j</strong> mesure l'accélération récente d'EPSS : un saut brutal (+5 pts ou plus en 7 jours) est un signal fort d'exploitation imminente.</p>
+        <div class="box">
+          <strong>🟠 Signal précoce (file par défaut)</strong>
+          <p class="muted">Ce qui monte dans le monde <em>avant</em> CISA KEV : accélération EPSS sur 7 j, PoC vérifié, ajout de template Nuclei, avis ZDI ou avis éditeur modifié. Aucun point n'est donné pour le simple fait d'être « absent de NVD/KEV ».</p>
         </div>
-        <div class="guide-box">
-          <h4>Pré-KEV, Pré-NVD, Pré-CERT-FR &amp; Pré-CVE</h4>
-          <p class="muted"><strong>Pré-KEV</strong> : faille absente du catalogue CISA KEV (fenêtre d'anticipation). <strong>Pré-NVD</strong> : absente ou encore en attente d'analyse NVD. <strong>Pré-CERT-FR</strong> : non encore relayée par l'ANSSI. <strong>Pré-CVE</strong> : bulletin éditeur ou ZDI Upcoming publié avant même l'attribution d'un identifiant CVE.</p>
+        <div class="box">
+          <strong>🔴 Confirmé exploité</strong>
+          <p class="muted">Failles dont l'exploitation active est confirmée par une source <em>structurée</em> (catalogue CISA KEV complet, MSRC <code>Exploited:Yes</code>, ENISA EUVD <code>exploitedSince</code>, CIRCL sighting <code>exploited</code>, Alerte CERT-FR). Sorties du précoce pour éviter le bruit.</p>
         </div>
-        <div class="guide-box">
-          <h4>Composant racine (CPE/PURL) vs Éditeur aval</h4>
-          <p class="muted">Une faille dans <em>OpenJDK</em>, <em>OpenSSL</em> ou <em>nginx</em> relayée par Fortinet, Cisco ou Red Hat est attribuée à son <strong>composant racine</strong> grâce à OSV.dev (PURL), aux CPE 2.3 et au dictionnaire transverse. Les éditeurs qui la relaient apparaissent dans la colonne <strong>Aval</strong>, évitant les faux clusters.</p>
+        <div class="box">
+          <strong>2 dimensions séparées</strong>
+          <p class="muted"><strong>Exploitation</strong> (confirmée / probable / PoC / aucune / inconnue) répond à <em>« est-ce exploité ? »</em>. <strong>Impact</strong> (critique / élevé / moyen / faible / inconnu) répond à <em>« est-ce grave ? »</em>.</p>
         </div>
-        <div class="guide-box">
-          <h4>Anti-bruit : vieilles CVE rééditées</h4>
-          <p class="muted">Au-delà de 90 jours, une CVE sans réactivation subit une <strong>décroissance continue</strong> (plafond progressif jusqu'à 38 — sous le seuil Émergent de 40). Elle ne remonte en Émergent/Imminent qu'en cas de <strong>réactivation prouvée</strong> (saut EPSS Δ7j, exploitation active, SSVC active, template Nuclei ou sighting récent).</p>
+        <div class="box">
+          <strong>Tri-état honnête</strong>
+          <p class="muted"><code>oui</code> / <code>non</code> / <code>? inconnu</code>. Si un flux de référence (KEV, NVD, CERT-FR, EPSS) est en retard ou en 429, un bandeau orange s'affiche et les statuts liés passent en <em>inconnu</em> au lieu de « non ».</p>
         </div>
-        <div class="guide-box">
-          <h4>Matrice CISA SSVC</h4>
-          <p class="muted">Complète CVSS avec 3 axes opérationnels : <em>Exploitation</em> (none / poc / active), <em>Automatable</em> (yes / no) et <em>Technical Impact</em> (partial / total). Le moteur évite tout double comptage entre SSVC, Exploit-DB, Nuclei et CIRCL Sightings.</p>
+        <div class="box">
+          <strong>Sources primaires vs relais</strong>
+          <p class="muted">Seules les sources primaires (éditeurs PSIRT, ZDI, oss-security, sightings terrain, Nuclei, Exploit-DB) comptent pour la confiance haute. Les relais (NVD, distros, CERT tiers) enrichissent sans gonfler artificiellement le signal.</p>
         </div>
-        <div class="guide-box">
-          <h4>Matrice de décision rapide SOC</h4>
-          <table>
-            <thead><tr><th>Niveau</th><th>Score</th><th>Délai d'action</th></tr></thead>
-            <tbody>
-              <tr><td><span class="pill pill-imm">Imminent</span></td><td>≥ 58</td><td>Triage immédiat (&lt; 24 h) : vérif exposition + correctif / mitigation</td></tr>
-              <tr><td><span class="pill pill-em">Émergent</span></td><td>40–57</td><td>Anticipation (&lt; 72 h) : inventaire actif + règles détection</td></tr>
-              <tr><td><span class="pill pill-su">Surveillance</span></td><td>22–39</td><td>Revue hebdomadaire (7 j) : suivi évolution EPSS / sources</td></tr>
-              <tr><td><span class="pill pill-fa">Faible</span></td><td>&lt; 22</td><td>Veille nominale / cycle de patch standard</td></tr>
-            </tbody>
-          </table>
+        <div class="box">
+          <strong>Triage &amp; snooze intelligent</strong>
+          <p class="muted">Sur GitHub Pages (lecture seule), vos choix <em>Pertinent / Bruit / Snooze</em> sont sauvegardés dans votre navigateur (<code>localStorage</code>) avec export/import JSON dans <em>Santé &amp; mesure</em>. Un snooze se réveille automatiquement si un changement fort survient (KEV, PoC vérifié, EPSS +10 pts, avis modifié).</p>
         </div>
       </div>
     </div>
   </section>
 </main>
 
-<div class="modal-bg" id="signalModal">
-  <div class="modal" id="signalModalBody"></div>
-</div>
+<!-- ÉCRAN 2 : PANNEAU LATÉRAL DÉTAIL (maître/détail) -->
+<div class="drawer-bg" id="drawerBg"></div>
+<aside class="drawer" id="detailDrawer" aria-label="Détail du signal"></aside>
 <div class="toast" id="toast"></div>
 
 <script>
 /*__VIGISIGNAL_BOOTSTRAP__*/
 (function() {
+  "use strict";
   const STATIC = Boolean(window.__VIGISIGNAL_DATA__);
+  const LS_TRIAGE = "vigisignal_v3_triage";
+  const LS_LAST_VISIT = "vigisignal_v3_last_visit";
+  const PAGE_SIZE = 25;
+  const CVE_RE = /^CVE-\d{4}-\d{4,}$/i;
+
   const state = {
-    overview: null,
-    brief: null,
-    analyticsMode: "root",
-    dailyHideFaible: false,
-    analyticsRoot: null,
-    analyticsDown: null,
-    deltas: null,
-    leadTimes: null,
     signals: [],
-    clustersRoot: [],
-    clustersDown: [],
-    sources: [],
-    watchlist: []
+    counts: { early_signal: 0, confirmed_exploited: 0, context: 0 },
+    health: null,
+    trends: null,
+    lane: "early_signal",
+    search: "",
+    product: "",
+    expl: "",
+    sort: "changed",
+    changedOnly: false,
+    showTriaged: false,
+    groupProduct: true,
+    hideContextTrend: false,
+    page: 1,
+    selectedKey: null,
+    collapsedGroups: new Set(),
+    visibleKeys: [],
+    localTriage: loadLocalTriage(),
+    lastVisit: localStorage.getItem(LS_LAST_VISIT) || null
   };
 
-  function esc(str) {
-    return String(str ?? "").replace(/[&<>"']/g, s => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s]));
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
-  const CVE_SINGLE_RE = /^CVE-\d{4}-\d{4,}$/i;
   function cveUrl(cve) {
     return "https://nvd.nist.gov/vuln/detail/" + encodeURIComponent(String(cve).toUpperCase());
   }
+  function safeHttpUrl(url) {
+    if (!url) return "";
+    try {
+      const u = new URL(String(url));
+      return (u.protocol === "https:" || u.protocol === "http:") ? u.href : "";
+    } catch (_) {
+      return "";
+    }
+  }
   function linkifyCves(text) {
     return esc(text).replace(/\b(CVE-\d{4}-\d{4,})\b/gi, (_, cve) => {
-      const upper = cve.toUpperCase();
-      return `<a class="cve-link mono" href="${cveUrl(upper)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Consulter ${esc(upper)} sur NVD (NIST)">${esc(upper)} ↗</a>`;
+      const up = cve.toUpperCase();
+      return `<a class="cve-link mono" href="${cveUrl(up)}" target="_blank" rel="noopener noreferrer" data-ext="1" title="Consulter ${esc(up)} sur NVD (NIST)">${esc(up)} ↗</a>`;
     });
   }
-  function renderSignalKeyLink(key, cveId) {
-    const k = String(key ?? "");
-    const c = String(cveId ?? "");
-    if (CVE_SINGLE_RE.test(k)) {
-      const upper = k.toUpperCase();
-      return `<a class="cve-link mono" href="${cveUrl(upper)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Consulter ${esc(upper)} sur NVD (NIST)">${esc(k)} ↗</a>`;
+  function renderKeyLink(sig) {
+    const k = String(sig.signal_key || "");
+    const c = String(sig.cve_id || "");
+    if (CVE_RE.test(k)) {
+      const up = k.toUpperCase();
+      return `<a class="cve-link mono" href="${cveUrl(up)}" target="_blank" rel="noopener noreferrer" data-ext="1">${esc(up)} ↗</a>`;
     }
-    if (CVE_SINGLE_RE.test(c)) {
-      const upper = c.toUpperCase();
-      return `<strong class="mono">${esc(k)}</strong> (<a class="cve-link mono" href="${cveUrl(upper)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Consulter ${esc(upper)} sur NVD (NIST)">${esc(upper)} ↗</a>)`;
+    if (CVE_RE.test(c)) {
+      const up = c.toUpperCase();
+      return `<span class="mono"><strong>${esc(k)}</strong></span> (<a class="cve-link mono" href="${cveUrl(up)}" target="_blank" rel="noopener noreferrer" data-ext="1">${esc(up)} ↗</a>)`;
     }
     return `<strong class="mono">${esc(k)}</strong>`;
   }
-  function fmtPct(v, digits = 1) {
-    if (v === null || v === undefined || Number.isNaN(Number(v))) return "n/a";
-    return (Number(v) * 100).toFixed(digits) + "%";
+  function loadLocalTriage() {
+    try { return JSON.parse(localStorage.getItem(LS_TRIAGE) || "{}"); } catch (_) { return {}; }
   }
-  function fmtDelta(v) {
-    if (v === null || v === undefined) return "n/a";
-    const n = Number(v) * 100;
-    return (n >= 0 ? "+" : "") + n.toFixed(2) + " pts";
-  }
-  function levelPill(lvl, score) {
-    const cls = lvl === "Imminent" ? "pill-imm" : lvl === "Émergent" ? "pill-em" : lvl === "Surveillance" ? "pill-su" : "pill-fa";
-    return `<span class="pill ${cls}">${esc(lvl)}${score !== undefined ? " · " + score : ""}</span>`;
+  function saveLocalTriage() {
+    try { localStorage.setItem(LS_TRIAGE, JSON.stringify(state.localTriage)); } catch (_) {}
   }
   function toast(msg) {
     const el = document.getElementById("toast");
     el.textContent = msg;
     el.classList.add("show");
-    setTimeout(() => el.classList.remove("show"), 3200);
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("show"), 2600);
   }
-  function heatColor(ratio) {
-    const r = Math.max(0, Math.min(1, ratio));
-    if (r === 0) return "rgba(100,116,139,0.14)";
-    if (r < 0.25) return "rgba(56,189,248,0.35)";
-    if (r < 0.5) return "rgba(59,130,246,0.58)";
-    if (r < 0.75) return "rgba(245,158,11,0.72)";
-    return "rgba(244,63,94,0.88)";
+  function fmtPct(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return "non récupéré";
+    return (Number(v) * 100).toFixed(1) + " %";
+  }
+  function fmtDelta(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return "";
+    const n = Number(v) * 100;
+    return `${n >= 0 ? "+" : ""}${n.toFixed(1)} pts`;
+  }
+  const EXPL_FR = { confirmed: "Confirmée", likely: "Probable", poc: "PoC / précoce", none: "Aucune", unknown: "Inconnue" };
+  const IMP_FR = { critical: "Critique", high: "Élevé", medium: "Moyen", low: "Faible", unknown: "Inconnu" };
+  const CONF_FR = { high: "●●● Haute", medium: "●●○ Moyenne", low: "●○○ Faible" };
+  const LANE_FR = { early_signal: "Signal précoce", confirmed_exploited: "Confirmé exploité", context: "Contexte" };
+
+  function explBadge(lvl) {
+    const cls = lvl === "confirmed" ? "p-red" : lvl === "likely" ? "p-amb" : lvl === "poc" ? "p-blu" : "p-gry";
+    return `<span class="pill ${cls}">${esc(EXPL_FR[lvl] || lvl)}</span>`;
+  }
+  function impBadge(lvl) {
+    const cls = lvl === "critical" ? "p-red" : lvl === "high" ? "p-amb" : lvl === "medium" ? "p-blu" : "p-gry";
+    return `<span class="pill ${cls}">Impact : ${esc(IMP_FR[lvl] || lvl)}</span>`;
+  }
+  function kevBadge(kev) {
+    const st = (kev && kev.state) || "unknown";
+    if (st === "yes") return `<span class="pill p-red">KEV : oui${kev.date ? " (" + esc(kev.date) + ")" : ""}</span>`;
+    if (st === "no") return `<span class="pill p-ok">KEV : non</span>`;
+    return `<span class="pill p-amb">KEV : ? inconnu</span>`;
+  }
+  function certfrBadge(cf) {
+    const st = (cf && cf.state) || "unknown";
+    if (st === "yes") return `<span class="pill p-blu">CERT-FR : oui</span>`;
+    if (st === "no") return `<span class="pill p-gry">CERT-FR : non</span>`;
+    return `<span class="pill p-amb">CERT-FR : ? inconnu</span>`;
   }
 
-  async function apiGet(url) {
-    const r = await fetch(url);
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return r.json();
+  function getEffectiveTriage(sig) {
+    const serverT = sig.triage || { state: "new", snooze_conditions: [], snoozed_state: {}, note: "" };
+    const t = STATIC ? (state.localTriage[sig.signal_key] || serverT) : (state.localTriage[sig.signal_key] || serverT);
+    // Réveil intelligent d'un snooze sur changement significatif
+    if (t && t.state === "snoozed") {
+      const snap = t.snoozed_state || {};
+      const ch = new Set((sig.changes_since_last_run || []).map(c => c.type));
+      const curEpss = sig.status_refs.epss.value;
+      const woke = ch.has("kev_added") || ch.has("new_poc") || ch.has("lane_promoted") || ch.has("advisory_modified")
+        || (snap.kev_state !== "yes" && sig.status_refs.kev.state === "yes")
+        || (snap.epss_value != null && curEpss != null && (curEpss - snap.epss_value) >= 0.10);
+      if (woke) return { ...t, state: "new", woke: true };
+    }
+    return t || { state: "new", snooze_conditions: [], snoozed_state: {}, note: "" };
+  }
+
+  async function setTriage(sig, newState, note) {
+    const snoozedState = newState === "snoozed" ? {
+      kev_state: sig.status_refs.kev.state,
+      epss_value: sig.status_refs.epss.value,
+      lane: sig.lane
+    } : {};
+    const entry = {
+      state: newState,
+      snooze_conditions: ["kev", "new_poc", "epss_delta>0.1", "lane_promoted", "advisory_modified"],
+      snoozed_state: snoozedState,
+      note: note !== undefined ? note : ((getEffectiveTriage(sig).note) || ""),
+      updated_at: new Date().toISOString()
+    };
+    state.localTriage[sig.signal_key] = entry;
+    saveLocalTriage();
+    if (!STATIC) {
+      try {
+        const res = await fetch("/api/v3/triage/" + encodeURIComponent(sig.signal_key), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ state: newState, snooze_conditions: entry.snooze_conditions, note: entry.note })
+        });
+        if (!res.ok) toast("Triage local enregistré (API protégée : HTTP " + res.status + ").");
+      } catch (_) {}
+    }
+    const lbl = { relevant: "Pertinent", noise: "Bruit (masqué)", snoozed: "Snoozé jusqu'à changement", new: "Réouvert" }[newState] || newState;
+    toast(`${sig.signal_key} → ${lbl}`);
+    renderQueue();
+    if (document.getElementById("detailDrawer").classList.contains("open") && state.selectedKey === sig.signal_key) {
+      openDetail(sig.signal_key);
+    }
   }
 
   async function loadAll() {
     if (STATIC) {
       const d = window.__VIGISIGNAL_DATA__;
-      state.overview = d.overview;
-      state.brief = d.brief;
-      state.analyticsRoot = d.analytics_root;
-      state.analyticsDown = d.analytics_downstream;
-      state.deltas = d.deltas;
-      state.leadTimes = d.lead_times;
-      state.signals = d.signals;
-      state.clustersRoot = d.clusters_root;
-      state.clustersDown = d.clusters_downstream;
-      state.sources = d.sources;
-      state.watchlist = d.watchlist;
-      document.getElementById("modeBadge").textContent = "Autonome (Offline)";
-      document.getElementById("btnCollect").style.display = "none";
-      document.getElementById("btnRss").href = "imminent.xml";
-      document.getElementById("btnExportMd").onclick = () => { location.href = "synthese_vigisignal.md"; };
+      state.signals = d.signals || [];
+      state.counts = d.counts || { early_signal: 0, confirmed_exploited: 0, context: 0 };
+      state.health = d.health || {};
+      state.trends = d.trends || {};
+      document.getElementById("modeBadge").textContent = "GitHub Pages (statique)";
+      document.getElementById("triageStorageHint").textContent = "Triage local (localStorage)";
     } else {
-      const [ov, br, ar, ad, dl, lt, sig, clR, clD, src, wl] = await Promise.all([
-        apiGet("/api/overview"),
-        apiGet("/api/brief"),
-        apiGet("/api/analytics?mode=root"),
-        apiGet("/api/analytics?mode=downstream"),
-        apiGet("/api/deltas"),
-        apiGet("/api/lead-times"),
-        apiGet("/api/signals?limit=300"),
-        apiGet("/api/clusters?cluster_type=root_component&limit=30"),
-        apiGet("/api/clusters?cluster_type=downstream_vendor&limit=30"),
-        apiGet("/api/sources"),
-        apiGet("/api/watchlist"),
+      const [q, h, tr] = await Promise.all([
+        fetch("/api/v3/queue?limit=500").then(r => r.json()),
+        fetch("/api/v3/health").then(r => r.json()),
+        fetch("/api/v3/trends").then(r => r.json()),
       ]);
-      state.overview = ov;
-      state.brief = br;
-      state.analyticsRoot = ar;
-      state.analyticsDown = ad;
-      state.deltas = dl;
-      state.leadTimes = lt;
-      state.signals = sig.signals;
-      state.clustersRoot = clR.clusters;
-      state.clustersDown = clD.clusters;
-      state.sources = src.sources;
-      state.watchlist = wl.items;
-      document.getElementById("btnExportMd").onclick = () => { window.open("/api/brief.md", "_blank"); };
+      state.signals = q.signals || [];
+      state.counts = q.counts || { early_signal: 0, confirmed_exploited: 0, context: 0 };
+      state.health = h;
+      state.trends = tr;
+      document.getElementById("modeBadge").textContent = "Serveur API";
+      document.getElementById("triageStorageHint").textContent = "Triage SQLite + local";
+      document.getElementById("btnExportMd").href = "/api/v3/brief.md";
+      document.getElementById("btnExportRss").href = "/api/v3/feed/early.xml";
+      document.getElementById("btnExportPdf").style.display = "none";
     }
-    renderAll();
+    populateProductFilter();
+    renderHeader();
+    renderQueue();
+    renderHealth();
+    renderTrends();
+    // Ouvrir directement si URL partageable #/signal/CVE-...
+    if (location.hash.startsWith("#/signal/")) {
+      const key = decodeURIComponent(location.hash.slice(9));
+      if (key) openDetail(key);
+    }
   }
 
-  function renderAll() {
-    renderKpis();
-    renderBrief();
-    renderAnalytics();
-    renderSignalsTable(state.signals);
-    renderDeltas();
-    renderClusters();
-    renderSources();
-    const ov = state.overview;
-    document.getElementById("lastRunLabel").textContent = ov.last_run_at
-      ? `Dernière collecte : ${ov.last_run_at.replace("T", " ").slice(0, 19)} UTC (${(ov.last_run_duration_ms / 1000).toFixed(1)} s)`
-      : "Aucune collecte enregistrée";
+  function renderHeader() {
+    const h = state.health || {};
+    const lr = h.last_run || {};
+    document.getElementById("rulesBadge").textContent = "règles v" + (h.rules_version || "—");
+    document.getElementById("lastRunLabel").textContent = lr.run_clock
+      ? `Dernier run : ${lr.run_clock.replace("T", " ").slice(0, 19)} UTC · KEV complet : ${h.kev_catalog_size || 0} CVE · EPSS : ${h.latest_epss_date || "non récupéré"}`
+      : "Aucun run enregistré";
+    const banners = h.banners || [];
+    document.getElementById("globalBanners").innerHTML = banners.map(b =>
+      `<div class="banner-warn">⚠ ${esc(b.message)}</div>`
+    ).join("");
   }
 
-  function renderKpis() {
-    const ov = state.overview;
-    const kpis = [
-      { lbl: "Signaux actifs", val: ov.total_signals, hint: `Score moyen ${ov.avg_score}/100`, tip: "Nombre total de vulnérabilités et pré-avis suivis sur les 45 derniers jours." },
-      { lbl: "Imminents (≥58)", val: ov.levels.Imminent || 0, hint: `Émergents : ${ov.levels["Émergent"] || 0}`, tip: "Signaux nécessitant un triage sous 24h (seuils recalibrés sur /116 : ≥58 Imminent, 40–57 Émergent, 22–39 Surveillance)." },
-      { lbl: "Pré-KEV prioritaires", val: ov.pre_kev_priority, hint: `Pré-CERT-FR : ${ov.pre_certfr_priority}`, tip: "Signaux Imminents/Émergents pas encore listés dans CISA KEV." },
-      { lbl: "Nouveautés (delta)", val: `+${ov.delta_new_count}`, hint: `Promotions : ${ov.delta_promoted_count}`, tip: "Signaux apparus ou promus de niveau depuis la collecte précédente." },
-      { lbl: "Santé sources", val: `${ov.sources_ok}/${ov.sources_enabled}`, hint: `Cache 304/TTL : ${ov.sources_cached_304}`, tip: "Sources officielles et précoces répondues OK ou servies depuis le cache conditionnel." },
-      { lbl: "Avance pré-CERT-FR", val: ov.median_lead_before_certfr_hours != null ? `${ov.median_lead_before_certfr_hours}h` : "n/a", hint: `Pré-KEV : ${ov.median_lead_before_kev_hours != null ? ov.median_lead_before_kev_hours + "h" : "n/a"}`, tip: "Avance médiane entre la première source détectrice et la publication CERT-FR / CISA KEV." },
-    ];
-    document.getElementById("kpiRow").innerHTML = kpis.map(k => `
-      <div class="kpi">
-        <div class="lbl">${esc(k.lbl)} <span class="info-dot" title="${esc(k.tip)}">i</span></div>
-        <div class="val">${esc(k.val)}</div>
-        <div class="hint">${esc(k.hint)}</div>
-      </div>`).join("");
+  function populateProductFilter() {
+    const sel = document.getElementById("fltProduct");
+    const prods = Array.from(new Set(state.signals.map(s => (s.product && s.product.name) || "").filter(p => p && p !== "Non identifié"))).sort();
+    sel.innerHTML = `<option value="">Tous les produits (${prods.length})</option>` +
+      prods.slice(0, 150).map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
   }
 
-  function renderBrief() {
-    const b = state.brief;
-    const pa = b.posture_analysis || {};
-    const pCls = b.posture === "Critique" ? "pill-imm" : b.posture === "Élevée" ? "pill-em" : b.posture === "Modérée" ? "pill-su" : "pill-ok";
-    const tCls = pa.trend === "En hausse" ? "pill-imm" : pa.trend === "Active" ? "pill-em" : "pill-ok";
-    const tension = pa.tension_index != null ? Number(pa.tension_index) : 0;
-    const driversHtml = (pa.risk_drivers || []).map(drv => `
-      <div class="driver-card driver-${esc(drv.severity || "ok")}">
-        <div class="driver-head">${esc(drv.title)}</div>
-        <div class="driver-kpi">${esc(drv.headline)}</div>
-        ${(drv.metrics || []).map(m => `<div class="driver-row"><span>${esc(m.label)}</span><strong>${linkifyCves(m.value)}</strong></div>`).join("")}
-      </div>`).join("");
-    const recsHtml = (pa.recommendations || []).map(r => `
-      <li class="rec-item">
-        <span class="pill ${r.priority === "24 h" ? "pill-imm" : r.priority === "48 h" ? "pill-em" : "pill-su"}">${esc(r.priority)}</span>
-        <span>${linkifyCves(r.action)}</span>
-      </li>`).join("");
-    const listHtml = (items, emptyMsg) => {
-      if (!items || !items.length) return `<p class="muted">${esc(emptyMsg)}</p>`;
-      return `<table><thead><tr><th>Signal</th><th>Score</th><th>Racine / Aval</th><th>CVSS / EPSS</th><th>Justification</th></tr></thead><tbody>` +
-        items.slice(0, 10).map(s => `<tr style="cursor:pointer" data-sig="${esc(s.signal_key)}">
-          <td>${renderSignalKeyLink(s.signal_key, s.cve_id)}<div class="muted">${esc(s.title.slice(0, 95))}</div></td>
-          <td>${levelPill(s.level, s.score)}</td>
-          <td>${esc(s.root_vendor || "—")} / <strong>${esc(s.root_product || "—")}</strong>${(s.downstream_vendors || []).length ? `<div class="muted">Aval : ${esc(s.downstream_vendors.join(", "))}</div>` : ""}</td>
-          <td>CVSS ${esc(s.cvss_score ?? "n/a")}<div class="muted">EPSS ${fmtPct(s.epss_score)} (${fmtDelta(s.epss_delta_7d)})</div></td>
-          <td class="muted">${esc(((s.score_breakdown && s.score_breakdown.reasons) || []).slice(0, 3).join(" · "))}</td>
-        </tr>`).join("") + `</tbody></table>`;
-    };
-    const el = document.getElementById("panel-brief");
-    el.innerHTML = `
-      <div class="posture-banner">
-        <div style="flex:1; min-width:280px">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span style="font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);font-weight:700">Posture des menaces</span>
-            <span class="pill ${pCls}">Posture : ${esc(b.posture)}</span>
-            ${pa.trend ? `<span class="pill ${tCls}" title="${esc(pa.trend_detail || "")}">Tendance : ${esc(pa.trend)}</span>` : ""}
-          </div>
-          <div style="font-size:17px;font-weight:800;margin-top:4px">${esc(b.posture_detail)}</div>
-          ${pa.executive_narrative ? `<div class="posture-narrative">${linkifyCves(pa.executive_narrative)}</div>` : ""}
-        </div>
-        <div class="tension-box">
-          <div class="muted" style="text-transform:uppercase;letter-spacing:0.04em;font-weight:700">Indice de tension</div>
-          <div class="tension-val">${tension}<span style="font-size:14px;color:var(--text-muted)">/100</span></div>
-          <div class="tension-bar"><div class="tension-fill" style="width:${Math.max(4, Math.min(100, tension))}%"></div></div>
-          <div class="muted" style="margin-top:4px">${esc(pa.trend_detail || "")}</div>
-        </div>
-      </div>
-      ${driversHtml ? `<div class="driver-grid">${driversHtml}</div>` : ""}
-      ${recsHtml ? `<div class="card"><h2>Plan d'action SOC recommandé</h2><ul class="rec-list">${recsHtml}</ul></div>` : ""}
-      <div class="card">
-        <h2>Urgences 24 h — Signaux imminents (${b.urgences_24h.length})</h2>
-        ${listHtml(b.urgences_24h, "Aucun signal imminent détecté sur la collecte actuelle.")}
-      </div>
-      <div class="card">
-        <h2>Dernières détections (24 h / 72 h) <span class="muted">${pa.activity_24h_count || 0} sur 24 h · ${pa.activity_72h_count || 0} sur 72 h</span></h2>
-        ${listHtml(b.recent_24h || [], "Aucune nouvelle détection sur les dernières 72 h.")}
-      </div>
-      <div class="card">
-        <h2>Anticipation pré-KEV 72 h (${b.anticipation_pre_kev_72h.length})</h2>
-        ${listHtml(b.anticipation_pre_kev_72h, "Aucun signal pré-KEV émergent supplémentaire.")}
-      </div>
-      <div class="grid-2">
-        <div class="card">
-          <h2>Avis pré-CVE / pré-correctif (${b.pre_cve_watch.length})</h2>
-          ${listHtml(b.pre_cve_watch, "Aucun avis pré-CVE récent.")}
-        </div>
-        <div class="card">
-          <h2>Veille 7 jours (${b.veille_7j.length})</h2>
-          ${listHtml(b.veille_7j, "Aucun signal en surveillance.")}
-        </div>
-      </div>`;
-    el.querySelectorAll("tr[data-sig]").forEach(tr => tr.onclick = () => openSignalDetail(tr.dataset.sig));
-  }
-
-  function renderAnalytics() {
-    const data = state.analyticsMode === "root" ? state.analyticsRoot : state.analyticsDown;
-    if (!data) return;
-    document.getElementById("modeRootBtn").className = "btn" + (state.analyticsMode === "root" ? " btn-primary" : "");
-    document.getElementById("modeDownBtn").className = "btn" + (state.analyticsMode === "downstream" ? " btn-primary" : "");
-
-    // Légende partagée des heatmaps
-    const heatLegend = `<div class="chart-legend" style="margin:8px 0 0">
-      <span>Intensité :</span>
-      <span class="chart-legend-item"><span class="legend-swatch" style="background:${heatColor(0)}"></span>0</span>
-      <span class="chart-legend-item"><span class="legend-swatch" style="background:${heatColor(0.15)}"></span>Faible</span>
-      <span class="chart-legend-item"><span class="legend-swatch" style="background:${heatColor(0.4)}"></span>Modéré</span>
-      <span class="chart-legend-item"><span class="legend-swatch" style="background:${heatColor(0.65)}"></span>Élevé</span>
-      <span class="chart-legend-item"><span class="legend-swatch" style="background:${heatColor(0.9)}"></span>Très élevé</span>
-    </div>`;
-
-    // Heatmap 14j
-    if (!data.heatmap_14d.length) {
-      document.getElementById("chartHeatmap14").innerHTML = `<p class="muted">Pas assez de données pour la heatmap.</p>`;
-    } else {
-      const maxC = Math.max(1, ...data.heatmap_14d.flatMap(r => r.counts));
-      let h = `<table class="heat-table"><thead><tr><th class="row-lbl">Entité</th>` +
-        data.days.map(d => `<th>${esc(d.slice(5))}</th>`).join("") + `<th>Tot.</th></tr></thead><tbody>`;
-      for (const row of data.heatmap_14d) {
-        h += `<tr><td class="row-lbl" title="${esc(row.name)}">${esc(row.name)}</td>` +
-          row.counts.map((c, idx) => {
-            const ratio = c === 0 ? 0 : Math.max(0.25, c / maxC);
-            return `<td class="heat-cell" style="background:${heatColor(ratio)}" title="${esc(row.name)} · ${data.days[idx]} : ${c} signal(aux), max ${row.max_scores[idx]}/100">${c || ""}</td>`;
-          }).join("") + `<td><strong>${row.total}</strong></td></tr>`;
-      }
-      document.getElementById("chartHeatmap14").innerHTML = h + `</tbody></table>` + heatLegend;
-    }
-
-    // Heatmap 6 dimensions
-    if (!data.heatmap_6d.length) {
-      document.getElementById("chartHeatmap6").innerHTML = `<p class="muted">Pas assez de données.</p>`;
-    } else {
-      let h = `<table class="heat-table"><thead><tr><th class="row-lbl">Entité</th>` +
-        data.dimension_labels.map(l => `<th>${esc(l)}</th>`).join("") + `<th>Moy.</th></tr></thead><tbody>`;
-      for (const row of data.heatmap_6d) {
-        h += `<tr><td class="row-lbl" title="${esc(row.name)}">${esc(row.name)}</td>` +
-          row.values.map(v => `<td class="heat-cell" style="background:${heatColor(v)}" title="${Math.round(v * 100)}%">${v > 0 ? Math.round(v * 100) : ""}</td>`).join("") +
-          `<td><strong>${row.avg_score}</strong></td></tr>`;
-      }
-      document.getElementById("chartHeatmap6").innerHTML = h + `</tbody></table>` + heatLegend;
-    }
-
-    // Matrice 4 quadrants CVSS x EPSS (SVG)
-    const pts = data.cvss_epss_matrix || [];
-    const W = 540, H = 300, P = 42;
-    const xOf = cvss => P + (Math.max(0, Math.min(10, cvss)) / 10) * (W - 2 * P);
-    const yOf = epss => H - P - (Math.max(0, Math.min(1, epss))) * (H - 2 * P);
-    const qX = xOf(7.0), qY = yOf(0.15);
-    let mSvg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-height:310px">
-      <rect x="${P}" y="${P}" width="${qX - P}" height="${qY - P}" fill="rgba(245,158,11,0.08)"/>
-      <rect x="${qX}" y="${P}" width="${W - P - qX}" height="${qY - P}" fill="rgba(244,63,94,0.12)"/>
-      <rect x="${P}" y="${qY}" width="${qX - P}" height="${H - P - qY}" fill="rgba(100,116,139,0.06)"/>
-      <rect x="${qX}" y="${qY}" width="${W - P - qX}" height="${H - P - qY}" fill="rgba(56,189,248,0.08)"/>
-      <line x1="${qX}" y1="${P}" x2="${qX}" y2="${H - P}" stroke="var(--border)" stroke-dasharray="4 4"/>
-      <line x1="${P}" y1="${qY}" x2="${W - P}" y2="${qY}" stroke="var(--border)" stroke-dasharray="4 4"/>
-      <line x1="${P}" y1="${H - P}" x2="${W - P}" y2="${H - P}" stroke="var(--text-muted)"/>
-      <line x1="${P}" y1="${P}" x2="${P}" y2="${H - P}" stroke="var(--text-muted)"/>
-      <text x="${qX}" y="${H - P + 13}" fill="var(--text-muted)" font-size="9.5" text-anchor="middle">7.0</text>
-      <text x="${P - 5}" y="${qY + 3}" fill="var(--text-muted)" font-size="9.5" text-anchor="end">15%</text>
-      <text x="${qX + 6}" y="${P + 14}" fill="var(--imm)" font-size="10" font-weight="700">Priorité critique</text>
-      <text x="${P + 6}" y="${P + 14}" fill="var(--em)" font-size="10" font-weight="700">Exploitabilité furtive</text>
-      <text x="${qX + 6}" y="${H - P - 8}" fill="var(--su)" font-size="10">Sévère (EPSS bas)</text>
-      <text x="${W / 2}" y="${H - 10}" fill="var(--text-muted)" font-size="11" text-anchor="middle">Score CVSS (0 → 10)</text>
-      <text x="14" y="${H / 2}" fill="var(--text-muted)" font-size="11" text-anchor="middle" transform="rotate(-90 14 ${H / 2})">EPSS (0 → 100%)</text>`;
-    for (const p of pts.slice(0, 120)) {
-      const col = p.level === "Imminent" ? "var(--imm)" : p.level === "Émergent" ? "var(--em)" : p.level === "Surveillance" ? "var(--su)" : "var(--fa)";
-      mSvg += `<circle cx="${xOf(p.cvss).toFixed(1)}" cy="${yOf(p.epss).toFixed(1)}" r="${p.in_kev ? 6 : 4.5}" fill="${col}" fill-opacity="0.82" stroke="${p.in_kev ? '#fff' : 'none'}" stroke-width="1.2">
-        <title>${esc(p.signal_key)} (${p.score}/100) · CVSS ${p.cvss} · EPSS ${fmtPct(p.epss)} · ${esc(p.root_product || "")}</title></circle>`;
-    }
-    mSvg += `</svg><div class="chart-legend" style="margin:6px 0 0">
-      <span class="chart-legend-item"><span class="legend-swatch" style="background:var(--imm);border-radius:50%"></span>Imminent</span>
-      <span class="chart-legend-item"><span class="legend-swatch" style="background:var(--em);border-radius:50%"></span>Émergent</span>
-      <span class="chart-legend-item"><span class="legend-swatch" style="background:var(--su);border-radius:50%"></span>Surveillance</span>
-      <span class="chart-legend-item"><span class="legend-swatch" style="background:var(--fa);border-radius:50%"></span>Faible</span>
-      <span class="chart-legend-item"><span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--fa);border:1.5px solid #fff;box-shadow:0 0 0 1px var(--border)"></span>Contour blanc = présent dans CISA KEV</span>
-    </div>`;
-    document.getElementById("chartMatrix").innerHTML = mSvg;
-
-    // Multi-courbes EPSS 15 jours
-    const trajs = data.epss_trajectories || [];
-    if (!trajs.length) {
-      document.getElementById("chartEpss").innerHTML = `<p class="muted">Pas encore de séries temporelles EPSS multi-points.</p>`;
-    } else {
-      const colors = ["#f43f5e", "#f59e0b", "#38bdf8", "#10b981", "#a78bfa", "#fb7185", "#60a5fa", "#34d399"];
-      const maxE = Math.max(0.05, ...trajs.flatMap(t => t.series.map(pt => pt.epss)));
-      const maxLen = Math.max(2, ...trajs.map(t => t.series.length));
-      let eSvg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-height:280px">
-        <line x1="${P}" y1="${H - P}" x2="${W - P}" y2="${H - P}" stroke="var(--text-muted)"/>
-        <line x1="${P}" y1="${P}" x2="${P}" y2="${H - P}" stroke="var(--text-muted)"/>
-        <text x="${P - 6}" y="${P + 4}" fill="var(--text-muted)" font-size="10" text-anchor="end">${(maxE * 100).toFixed(0)}%</text>
-        <text x="${P - 6}" y="${H - P}" fill="var(--text-muted)" font-size="10" text-anchor="end">0%</text>`;
-      trajs.forEach((t, i) => {
-        const path = t.series.map((pt, j) => {
-          const x = P + (j / Math.max(1, maxLen - 1)) * (W - 2 * P);
-          const y = H - P - (pt.epss / maxE) * (H - 2 * P);
-          return `${j === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-        }).join(" ");
-        eSvg += `<path d="${path}" fill="none" stroke="${colors[i % colors.length]}" stroke-width="2.2"><title>${esc(t.signal_key)} · Δ7j ${fmtDelta(t.epss_delta_7d)}</title></path>`;
-      });
-      eSvg += `</svg><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px">` +
-        trajs.map((t, i) => `<span class="muted"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${colors[i % colors.length]};margin-right:4px"></span>${renderSignalKeyLink(t.signal_key, t.signal_key)} (${fmtPct(t.epss_score)})</span>`).join("") +
-        `</div>`;
-      document.getElementById("chartEpss").innerHTML = eSvg;
-    }
-
-    // Barres empilées 14 jours
-    const daily = data.daily_stacked || [];
-    const levelsDesc = [
-      ["Imminent", "var(--imm)", "≥ 58"],
-      ["Émergent", "var(--em)", "40–57"],
-      ["Surveillance", "var(--su)", "22–39"],
-      ["Faible", "var(--fa)", "< 22"]
-    ];
-    const hideFaible = Boolean(state.dailyHideFaible);
-    const stackLevels = hideFaible
-      ? [["Surveillance", "var(--su)"], ["Émergent", "var(--em)"], ["Imminent", "var(--imm)"]]
-      : [["Faible", "var(--fa)"], ["Surveillance", "var(--su)"], ["Émergent", "var(--em)"], ["Imminent", "var(--imm)"]];
-
-    const sum14 = { Imminent: 0, "Émergent": 0, Surveillance: 0, Faible: 0 };
-    daily.forEach(d => {
-      for (const [lvl] of levelsDesc) sum14[lvl] += (d[lvl] || 0);
-    });
-    const total14All = Object.values(sum14).reduce((a, b) => a + b, 0);
-    const total14Vis = hideFaible ? (total14All - sum14.Faible) : total14All;
-
-    const legendHtml = `<div class="chart-legend">` +
-      levelsDesc.map(([lvl, col, thr]) => {
-        const dimmed = hideFaible && lvl === "Faible";
-        return `<span class="chart-legend-item${dimmed ? " dimmed" : ""}">
-          <span class="legend-swatch" style="background:${col}"></span>
-          <span>${esc(lvl)} (${esc(thr)}) : <strong>${sum14[lvl]}</strong></span>
-        </span>`;
-      }).join("") +
-      `<span class="muted" style="margin-left:auto">Total 14 j : <strong>${total14Vis}</strong>${hideFaible ? ` (sur ${total14All})` : ""}</span>` +
-      `</div>`;
-
-    const visTotal = d => stackLevels.reduce((acc, [lvl]) => acc + (d[lvl] || 0), 0);
-    const maxTot = Math.max(1, ...daily.map(visTotal));
-    const tickSet = new Set([0]);
-    if (maxTot === 1) {
-      tickSet.add(1);
-    } else if (maxTot <= 3) {
-      for (let t = 1; t <= maxTot; t++) tickSet.add(t);
-    } else {
-      tickSet.add(Math.round(maxTot / 3));
-      tickSet.add(Math.round((2 * maxTot) / 3));
-      tickSet.add(maxTot);
-    }
-    const ticks = Array.from(tickSet).sort((a, b) => a - b);
-
-    const BW = 860, BH = 250, PL = 50, PR = 18, PT = 22, PB = 34;
-    const plotW = BW - PL - PR;
-    const plotH = BH - PT - PB;
-    const step = plotW / Math.max(1, daily.length);
-    const yOfVal = v => PT + plotH - (v / maxTot) * plotH;
-
-    let dSvg = `<svg viewBox="0 0 ${BW} ${BH}" width="100%" style="max-height:265px">`;
-    // Grille horizontale et graduations Y
-    ticks.forEach(t => {
-      const y = yOfVal(t);
-      if (t > 0) {
-        dSvg += `<line x1="${PL}" y1="${y.toFixed(1)}" x2="${BW - PR}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-dasharray="3 3"/>`;
-      }
-      dSvg += `<text x="${PL - 8}" y="${(y + 3.5).toFixed(1)}" fill="var(--text-muted)" font-size="10" text-anchor="end">${t}</text>`;
-    });
-    // Axes X et Y + titre axe Y
-    dSvg += `<line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + plotH}" stroke="var(--text-muted)"/>`;
-    dSvg += `<line x1="${PL}" y1="${PT + plotH}" x2="${BW - PR}" y2="${PT + plotH}" stroke="var(--text-muted)"/>`;
-    dSvg += `<text x="14" y="${PT + plotH / 2}" fill="var(--text-muted)" font-size="10.5" text-anchor="middle" transform="rotate(-90 14 ${PT + plotH / 2})">Signaux / jour</text>`;
-
-    daily.forEach((d, idx) => {
-      const bx = PL + idx * step + 5;
-      const bw = Math.max(10, step - 10);
-      const dayVisTot = visTotal(d);
-      const dayAllTot = d.total ?? (d.Faible || 0) + (d.Surveillance || 0) + (d["Émergent"] || 0) + (d.Imminent || 0);
-      let yCur = PT + plotH;
-      for (const [lvl, col] of stackLevels) {
-        const val = d[lvl] || 0;
-        if (!val) continue;
-        const h = (val / maxTot) * plotH;
-        yCur -= h;
-        dSvg += `<rect x="${bx.toFixed(1)}" y="${yCur.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${col}"><title>${esc(d.date)} · ${esc(lvl)} : ${val} signal(aux) (total jour : ${dayAllTot})</title></rect>`;
-      }
-      if (dayVisTot > 0) {
-        dSvg += `<text x="${(bx + bw / 2).toFixed(1)}" y="${Math.max(12, yCur - 5).toFixed(1)}" fill="var(--text-muted)" font-size="9.5" font-weight="600" text-anchor="middle">${dayVisTot}</text>`;
-      }
-      dSvg += `<text x="${(bx + bw / 2).toFixed(1)}" y="${PT + plotH + 16}" fill="var(--text-muted)" font-size="9.5" text-anchor="middle">${esc(d.date.slice(5))}</text>`;
-    });
-    dSvg += `</svg>`;
-    document.getElementById("chartDaily").innerHTML = legendHtml + dSvg;
-  }
-
-  function renderSignalsTable(list) {
-    const tbody = document.querySelector("#signalsTable tbody");
-    if (!list.length) {
-      tbody.innerHTML = `<tr><td colspan="6" class="muted">Aucun signal ne correspond aux filtres.</td></tr>`;
-      return;
-    }
-    tbody.innerHTML = list.slice(0, 200).map(s => {
-      const tags = [];
-      if (s.is_pre_kev) tags.push(`<span class="tag tag-pre">Pré-KEV</span>`);
-      if (s.is_pre_certfr) tags.push(`<span class="tag tag-pre">Pré-CERT-FR</span>`);
-      if (s.is_pre_cve) tags.push(`<span class="tag tag-pre">Pré-CVE</span>`);
-      if (s.has_nuclei) tags.push(`<span class="tag tag-nuc">Nuclei</span>`);
-      if (s.has_active_exploitation) tags.push(`<span class="tag tag-nuc">Exploit. active</span>`);
-      if (s.reactivated_legacy) tags.push(`<span class="tag tag-nuc">Réactivée</span>`);
-      if (s.age_decay_applied) tags.push(`<span class="tag">Atténuée (${s.age_days}j)</span>`);
-      if (s.watchlist_match) tags.push(`<span class="tag tag-ok">Watchlist</span>`);
-      return `<tr style="cursor:pointer" data-sig="${esc(s.signal_key)}">
-        <td>${levelPill(s.level, s.score)}<div class="muted">Émerg. ${s.emergence_score} · Intr. ${s.intrinsic_score}</div></td>
-        <td>${renderSignalKeyLink(s.signal_key, s.cve_id)}<div>${s.search_snippet || esc(s.title.slice(0, 110))}</div></td>
-        <td><strong>${esc(s.root_product || "—")}</strong><div class="muted">${esc(s.root_vendor || "—")} (${esc(s.attribution_source || "")})</div>${(s.downstream_vendors || []).length ? `<div class="muted">Aval : ${esc(s.downstream_vendors.join(", "))}</div>` : ""}</td>
-        <td>CVSS <strong>${esc(s.cvss_score ?? "n/a")}</strong><div class="muted">EPSS ${fmtPct(s.epss_score)}</div><div class="muted">Δ7j ${fmtDelta(s.epss_delta_7d)}</div></td>
-        <td>${tags.join("")}</td>
-        <td class="muted"><strong>${s.source_count}</strong> src<br>${esc((s.sources || []).slice(0, 3).join(", "))}</td>
-      </tr>`;
-    }).join("");
-    tbody.querySelectorAll("tr[data-sig]").forEach(tr => tr.onclick = () => openSignalDetail(tr.dataset.sig));
-  }
-
-  function sortSignals(list, sortBy) {
-    const arr = list.slice();
-    if (sortBy === "seen") {
-      arr.sort((a, b) => String(b.first_seen_at || "").localeCompare(String(a.first_seen_at || "")) || (b.score - a.score));
-    } else if (sortBy === "published") {
-      arr.sort((a, b) => String(b.first_published_at || "").localeCompare(String(a.first_published_at || "")) || (b.score - a.score));
-    } else if (sortBy === "delta7") {
-      arr.sort((a, b) => (Number(b.epss_delta_7d || 0) - Number(a.epss_delta_7d || 0)) || (b.score - a.score));
-    } else if (sortBy === "epss") {
-      arr.sort((a, b) => (Number(b.epss_score || 0) - Number(a.epss_score || 0)) || (b.score - a.score));
-    } else {
-      arr.sort((a, b) => (b.score - a.score) || String(b.last_seen_at || "").localeCompare(String(a.last_seen_at || "")));
-    }
-    return arr;
-  }
-
-  async function applySignalFilters() {
-    const q = document.getElementById("sigSearch").value.trim();
-    const level = document.getElementById("sigLevel").value;
-    const sortBy = document.getElementById("sigSort").value;
-    const preKev = document.getElementById("fltPreKev").checked;
-    const preCert = document.getElementById("fltPreCert").checked;
-    const preCve = document.getElementById("fltPreCve").checked;
-    const react = document.getElementById("fltReact").checked;
-
-    if (!STATIC && (q || level || preKev || preCert || preCve || react)) {
-      const p = new URLSearchParams({ limit: "350" });
-      if (q) p.set("q", q);
-      if (level) p.set("level", level);
-      if (preKev) p.set("pre_kev", "true");
-      if (preCert) p.set("pre_certfr", "true");
-      if (preCve) p.set("pre_cve", "true");
-      if (react) p.set("reactivated", "true");
-      const res = await apiGet("/api/signals?" + p.toString());
-      renderSignalsTable(sortSignals(res.signals, sortBy));
-      return;
-    }
-    const qlow = q.toLowerCase();
-    const filtered = state.signals.filter(s => {
-      if (level && s.level !== level) return false;
-      if (preKev && !s.is_pre_kev) return false;
-      if (preCert && !s.is_pre_certfr) return false;
-      if (preCve && !s.is_pre_cve) return false;
-      if (react && !s.reactivated_legacy) return false;
-      if (qlow) {
-        const hay = `${s.signal_key} ${s.title} ${s.summary} ${s.root_vendor} ${s.root_product} ${(s.downstream_vendors || []).join(" ")} ${(s.cwes || []).join(" ")}`.toLowerCase();
-        if (!hay.includes(qlow)) return false;
+  function filteredSignals() {
+    const q = state.search.trim().toLowerCase();
+    const list = state.signals.filter(s => {
+      if (s.lane !== state.lane) return false;
+      const tr = getEffectiveTriage(s);
+      if (!state.showTriaged && (tr.state === "noise" || tr.state === "snoozed")) return false;
+      if (state.product && ((s.product && s.product.name) || "") !== state.product) return false;
+      if (state.expl && s.exploitation.level !== state.expl) return false;
+      if (state.changedOnly && !(s.changes_since_last_run && s.changes_since_last_run.length)) return false;
+      if (q) {
+        const hay = `${s.signal_key} ${s.cve_id || ""} ${s.title} ${s.title_plain || ""} ${s.summary} ${s.product.vendor} ${s.product.name} ${(s.cwes || []).join(" ")} ${(s.sources || []).join(" ")}`.toLowerCase();
+        if (!hay.includes(q)) return false;
       }
       return true;
     });
-    renderSignalsTable(sortSignals(filtered, sortBy));
+    if (state.sort === "changed") {
+      list.sort((a, b) => ((b.changes_since_last_run?.length ? 1 : 0) - (a.changes_since_last_run?.length ? 1 : 0)) || (b.priority_rank - a.priority_rank));
+    } else if (state.sort === "epss") {
+      list.sort((a, b) => (Number(b.status_refs.epss.value || -1) - Number(a.status_refs.epss.value || -1)) || (b.priority_rank - a.priority_rank));
+    } else if (state.sort === "delta7") {
+      list.sort((a, b) => (Number(b.status_refs.epss.delta_7d ?? -9) - Number(a.status_refs.epss.delta_7d ?? -9)) || (b.priority_rank - a.priority_rank));
+    } else {
+      list.sort((a, b) => b.priority_rank - a.priority_rank);
+    }
+    return list;
   }
 
-  function renderDeltas() {
-    const dl = state.deltas || { summary: {} };
-    const lt = state.leadTimes || { summary: {}, comparisons: {}, earliest_source_ranking: [], examples: [] };
-    const el = document.getElementById("panel-deltas");
-    const compRows = Object.entries(lt.comparisons || {}).map(([k, v]) => {
-      const labels = {
-        first_vs_certfr: "1re source détectrice → CERT-FR",
-        first_vs_kev: "1re source détectrice → CISA KEV",
-        first_vs_nvd: "1re source détectrice → NVD",
-        enisa_vs_certfr: "ENISA EUVD → CERT-FR",
-        enisa_vs_kev: "ENISA EUVD → CISA KEV",
-        psirt_vs_nvd: "PSIRT éditeur → NVD",
-      };
-      return `<tr><td>${esc(labels[k] || k)}</td><td>${v.samples}</td><td>${v.median_hours != null ? v.median_hours + " h (" + v.median_days + " j)" : "n/a"}</td><td>${v.avg_hours != null ? v.avg_hours + " h" : "n/a"}</td></tr>`;
+  function renderSignalCard(sig) {
+    const tr = getEffectiveTriage(sig);
+    const laneCls = sig.lane === "confirmed_exploited" ? "lane-confirmed" : sig.lane === "early_signal" ? "lane-early" : "lane-context";
+    const selCls = state.selectedKey === sig.signal_key ? " selected" : "";
+    const changes = (sig.changes_since_last_run || []).map(c => {
+      const cls = (c.type === "kev_added" || c.type === "advisory_modified") ? "chip chip-hot" : (c.type === "epss_jump" || c.type === "lane_promoted") ? "chip chip-amb" : "chip";
+      return `<span class="${cls}">${esc(c.label)}</span>`;
     }).join("");
+    const wokeChip = tr.woke ? `<span class="chip chip-hot">Snooze réveillé</span>` : "";
+    const triPill = tr.state === "relevant" ? `<span class="pill p-ok">Pertinent</span>` : tr.state === "noise" ? `<span class="pill p-gry">Bruit</span>` : tr.state === "snoozed" ? `<span class="pill p-blu">Snoozé</span>` : "";
+    const ep = sig.status_refs.epss;
+    const epTxt = ep.state === "not_fetched" ? "non récupéré" : `${fmtPct(ep.value)}${ep.delta_7d != null ? " (" + fmtDelta(ep.delta_7d) + ")" : ""}${ep.state === "stale" ? " [daté]" : ""}`;
+    const titleText = sig.ai_summary ? sig.ai_summary.title_plain_fr : (sig.title_plain || sig.title);
+    const titleHtml = sig.search_snippet ? sig.search_snippet : esc(titleText.slice(0, 140));
+    const contra = (sig.confidence.contradictions || []).length ? `<span class="chip chip-amb" title="${esc(sig.confidence.contradictions.map(x => x.detail).join(' | '))}">⚠ Contradiction</span>` : "";
+    const aiTag = sig.ai_summary ? `<span class="chip" title="Résumé IA — texte source conservé dans le détail">IA</span>` : "";
 
-    el.innerHTML = `
-      <div class="grid-2">
-        <div class="card">
-          <h2>Delta depuis la collecte précédente</h2>
-          <p class="muted">Run actuel : <span class="mono">${esc(dl.current_run_id || "—")}</span> · Précédent : <span class="mono">${esc(dl.previous_run_id || "—")}</span></p>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-            <span class="pill pill-su">+${dl.summary.new_count || 0} nouveaux</span>
-            <span class="pill pill-imm">${dl.summary.promoted_count || 0} promotions</span>
-            <span class="pill pill-em">${dl.summary.riser_count || 0} hausses de score</span>
-            <span class="pill pill-ok">${dl.summary.epss_jump_count || 0} sauts EPSS</span>
+    return `<article class="sig-card ${laneCls}${selCls}" data-key="${esc(sig.signal_key)}">
+      <div class="sig-row1">
+        <div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            ${renderKeyLink(sig)} ${explBadge(sig.exploitation.level)} ${impBadge(sig.impact.level)} ${triPill} ${aiTag}
           </div>
-          <h3>Nouveaux signaux</h3>
-          ${(dl.new_signals || []).length ? `<table><thead><tr><th>Signal</th><th>Niveau</th><th>Composant racine</th></tr></thead><tbody>${dl.new_signals.slice(0, 12).map(n => `<tr><td>${renderSignalKeyLink(n.signal_key, n.signal_key)}</td><td>${levelPill(n.level, n.score)}</td><td>${esc(n.root_product || "—")}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">Aucun nouveau signal (ou première collecte initiale).</p>`}
+          <div class="sig-title">${titleHtml}</div>
         </div>
-        <div class="card">
-          <h2>Délais d'avance réels entre autorités</h2>
-          <p class="muted">${lt.summary.signals_multi_source || 0} signaux observés sur ≥ 2 sources indépendantes.</p>
-          <table><thead><tr><th>Comparaison</th><th>Échantillon</th><th>Médiane</th><th>Moyenne</th></tr></thead><tbody>${compRows}</tbody></table>
-          <h3>Sources arrivant le plus souvent en premier</h3>
-          ${(lt.earliest_source_ranking || []).length ? `<table><thead><tr><th>Source</th><th>Premières détections</th></tr></thead><tbody>${lt.earliest_source_ranking.slice(0, 8).map(r => `<tr><td class="mono">${esc(r.source_id)}</td><td>${r.wins}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">En attente d'historique multi-sources.</p>`}
-        </div>
-      </div>`;
+        <div class="muted" style="text-align:right;white-space:nowrap">${esc(CONF_FR[sig.confidence.level] || sig.confidence.level)}<br>${sig.confidence.primary_sources} primaire(s)</div>
+      </div>
+      ${(changes || wokeChip || contra) ? `<div>${wokeChip}${changes}${contra}</div>` : ""}
+      <div class="sig-meta">
+        <span><strong>Pourquoi :</strong> ${esc(sig.exploitation.why || "—")}</span>
+        <span>${kevBadge(sig.status_refs.kev)}</span>
+        <span>${certfrBadge(sig.status_refs.certfr)}</span>
+        <span><strong>EPSS :</strong> ${esc(epTxt)}</span>
+      </div>
+      <div class="sig-actions">
+        <button class="btn btn-sm ${tr.state === "relevant" ? "btn-ok" : ""}" data-act="relevant" data-key="${esc(sig.signal_key)}">Pertinent</button>
+        <button class="btn btn-sm ${tr.state === "noise" ? "btn-bad" : ""}" data-act="noise" data-key="${esc(sig.signal_key)}">Bruit</button>
+        <button class="btn btn-sm" data-act="snooze" data-key="${esc(sig.signal_key)}">Snooze</button>
+        <button class="btn btn-sm btn-primary" data-act="detail" data-key="${esc(sig.signal_key)}">Détail →</button>
+        <span class="muted" style="margin-left:auto">${esc(sig.product.vendor)} / ${esc(sig.product.name)} · ${sig.source_count} source(s)</span>
+      </div>
+    </article>`;
   }
 
-  function renderClusters() {
-    const el = document.getElementById("panel-clusters");
-    const clTable = (rows) => rows.length
-      ? `<table><thead><tr><th>Nom</th><th>7j</th><th>30j</th><th>Imminents</th><th>Max</th><th>Vélocité</th></tr></thead><tbody>` +
-        rows.slice(0, 16).map(c => `<tr><td><strong>${esc(c.name)}</strong></td><td>${c.signal_count_7d}</td><td>${c.signal_count_30d}</td><td>${c.imminent_count}</td><td>${c.max_score}</td><td>${Number(c.velocity_ratio).toFixed(2)}</td></tr>`).join("") +
-        `</tbody></table>`
-      : `<p class="muted">Pas encore de cluster sur cette dimension.</p>`;
+  function renderQueue() {
+    document.getElementById("cntEarly").textContent = state.counts.early_signal || 0;
+    document.getElementById("cntConf").textContent = state.counts.confirmed_exploited || 0;
+    document.getElementById("cntCtx").textContent = state.counts.context || 0;
+    document.querySelectorAll(".lane-btn").forEach(b => b.classList.toggle("active", b.dataset.lane === state.lane));
 
-    el.innerHTML = `
-      <div class="grid-2">
-        <div class="card"><h2>Clusters — Composants racines (CPE/PURL)</h2>${clTable(state.clustersRoot)}</div>
-        <div class="card"><h2>Clusters — Éditeurs impactés en aval</h2>${clTable(state.clustersDown)}</div>
-      </div>
-      <div class="card">
-        <h2>Watchlist (+10 pts sur les signaux correspondants)</h2>
-        ${STATIC ? `<p class="muted">Mode autonome lecture seule — modifiez la watchlist sur le serveur FastAPI.</p>` : `
-          <div class="filters">
-            <select id="wlKind"><option value="product">Produit</option><option value="vendor">Éditeur</option><option value="cve">CVE</option><option value="keyword">Mot-clé</option></select>
-            <input type="text" id="wlPattern" placeholder="ex. fortios, openssl, nginx">
-            <input type="text" id="wlLabel" placeholder="Libellé (optionnel)">
-            <button class="btn btn-primary" id="btnAddWl">Ajouter</button>
-          </div>`}
-        <table><thead><tr><th>Type</th><th>Motif</th><th>Libellé</th><th>Action</th></tr></thead><tbody>
-          ${state.watchlist.length ? state.watchlist.map(w => `<tr><td>${esc(w.kind)}</td><td class="mono">${esc(w.pattern)}</td><td>${esc(w.label)}</td><td>${STATIC ? "—" : `<button class="btn" data-del-wl="${w.id}">Supprimer</button>`}</td></tr>`).join("") : `<tr><td colspan="4" class="muted">Watchlist vide.</td></tr>`}
-        </tbody></table>
+    const allInLane = state.signals.filter(s => s.lane === state.lane);
+    const items = filteredSignals();
+    const hiddenTriaged = allInLane.filter(s => {
+      const st = getEffectiveTriage(s).state;
+      return st === "noise" || st === "snoozed";
+    }).length;
+    const isFirstRun = Boolean(state.health && state.health.last_run && state.health.last_run.summary && state.health.last_run.summary.is_first_run);
+    const changedN = items.filter(s => s.changes_since_last_run && s.changes_since_last_run.length).length;
+
+    const sumParts = [`<strong>${esc(LANE_FR[state.lane])}</strong> : ${items.length} signal(aux)`];
+    if (isFirstRun) sumParts.push(`<span class="muted">Premier run — les « changements » apparaîtront au 2<sup>e</sup> run.</span>`);
+    else if (changedN) sumParts.push(`<span class="chip">${changedN} changé(s)</span>`);
+    if (hiddenTriaged && !state.showTriaged) sumParts.push(`<span class="muted">(${hiddenTriaged} masqué(s) par triage)</span>`);
+    document.getElementById("queueSummary").innerHTML = sumParts.join(" · ");
+
+    const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+    if (state.page > totalPages) state.page = totalPages;
+    const pageItems = items.slice((state.page - 1) * PAGE_SIZE, state.page * PAGE_SIZE);
+    state.visibleKeys = pageItems.map(s => s.signal_key);
+
+    const qc = document.getElementById("queueContent");
+    if (!pageItems.length) {
+      qc.innerHTML = `<div class="empty">
+        <div style="font-size:15px;font-weight:700;margin-bottom:6px">Rien à trier dans cette file ✓</div>
+        <p class="muted">Consultez <strong>Confirmé exploité</strong> ou <strong>Contexte (${state.counts.context || 0})</strong>, ou élargissez les filtres.</p>
       </div>`;
-    if (!STATIC) {
-      document.getElementById("btnAddWl").onclick = async () => {
-        const pattern = document.getElementById("wlPattern").value.trim();
-        if (!pattern) return;
-        await fetch("/api/watchlist", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kind: document.getElementById("wlKind").value, pattern, label: document.getElementById("wlLabel").value.trim() })
-        });
-        toast("Ajouté à la Watchlist (effectif à la prochaine collecte).");
-        loadAll();
-      };
-      el.querySelectorAll("button[data-del-wl]").forEach(btn => btn.onclick = async () => {
-        await fetch("/api/watchlist/" + btn.dataset.delWl, { method: "DELETE" });
-        toast("Supprimé de la Watchlist.");
-        loadAll();
+      document.getElementById("queuePager").innerHTML = "";
+      return;
+    }
+
+    if (state.groupProduct) {
+      const groups = new Map();
+      pageItems.forEach(s => {
+        const gname = `${s.product.vendor || "Inconnu"} / ${s.product.name || "Non identifié"}`;
+        if (!groups.has(gname)) groups.set(gname, []);
+        groups.get(gname).push(s);
       });
+      qc.innerHTML = Array.from(groups.entries()).map(([gname, arr]) => {
+        const collapsed = state.collapsedGroups.has(gname);
+        const pocN = arr.filter(x => x.exploitation.level === "poc" || x.exploitation.level === "likely").length;
+        const kevN = arr.filter(x => x.status_refs.kev.state === "yes").length;
+        const badges = `${kevN ? `<span class="pill p-red">${kevN} KEV</span>` : ""} ${pocN ? `<span class="pill p-amb">${pocN} précoce/PoC</span>` : ""}`;
+        return `<div class="prod-group">
+          <div class="prod-head" data-toggle-group="${esc(gname)}">
+            <span>${collapsed ? "▸" : "▾"} ${esc(gname)} <span class="muted">(${arr.length})</span></span>
+            <span>${badges}</span>
+          </div>
+          ${collapsed ? "" : `<div class="prod-body">${arr.map(renderSignalCard).join("")}</div>`}
+        </div>`;
+      }).join("");
+    } else {
+      qc.innerHTML = `<div style="display:grid;gap:10px">${pageItems.map(renderSignalCard).join("")}</div>`;
+    }
+
+    const pager = document.getElementById("queuePager");
+    if (totalPages > 1) {
+      pager.innerHTML = `<button class="btn btn-sm" id="pgPrev" ${state.page <= 1 ? "disabled" : ""}>← Précédent</button>
+        <span class="muted">Page ${state.page} / ${totalPages}</span>
+        <button class="btn btn-sm" id="pgNext" ${state.page >= totalPages ? "disabled" : ""}>Suivant →</button>`;
+      document.getElementById("pgPrev").onclick = () => { if (state.page > 1) { state.page--; renderQueue(); window.scrollTo(0, 0); } };
+      document.getElementById("pgNext").onclick = () => { if (state.page < totalPages) { state.page++; renderQueue(); window.scrollTo(0, 0); } };
+    } else {
+      pager.innerHTML = "";
     }
   }
 
-  function renderSources() {
-    const el = document.getElementById("panel-sources");
-    const rows = state.sources.map(s => {
-      const lr = s.last_run || {};
-      const cb = s.circuit_breaker || {};
-      const st = lr.cached_304 ? "CACHE" : (lr.status || "—").toUpperCase();
-      const pillCls = (st === "OK" || st === "CACHE") ? "pill-ok" : st === "ERROR" || st === "CIRCUIT_OPEN" ? "pill-imm" : "pill-fa";
+  async function openDetail(key) {
+    let sig = state.signals.find(x => x.signal_key === key);
+    if (!STATIC) {
+      try {
+        const res = await fetch("/api/v3/signals/" + encodeURIComponent(key));
+        if (res.ok) sig = await res.json();
+      } catch (_) {}
+    }
+    if (!sig) return;
+    state.selectedKey = key;
+    if (location.hash !== "#/signal/" + encodeURIComponent(key)) {
+      history.replaceState(null, "", "#/signal/" + encodeURIComponent(key));
+    }
+    const tr = getEffectiveTriage(sig);
+    const cve = (CVE_RE.test(String(sig.cve_id || "")) ? sig.cve_id : (CVE_RE.test(key) ? key : "")).toUpperCase();
+    const ep = sig.status_refs.epss;
+    const obs = sig.observations || [];
+    const extLinks = cve ? `<div class="ext-links">
+      <a class="btn btn-sm" href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve)}" target="_blank" rel="noopener noreferrer">NVD (NIST) ↗</a>
+      <a class="btn btn-sm" href="https://www.cve.org/CVERecord?id=${encodeURIComponent(cve)}" target="_blank" rel="noopener noreferrer">CVE.org ↗</a>
+      <a class="btn btn-sm" href="https://vulnerability.circl.lu/vuln/${encodeURIComponent(cve)}" target="_blank" rel="noopener noreferrer">CIRCL ↗</a>
+      <a class="btn btn-sm" href="https://www.cert.ssi.gouv.fr/?s=${encodeURIComponent(cve)}" target="_blank" rel="noopener noreferrer">CERT-FR ↗</a>
+    </div>` : "";
+
+    const aiHtml = sig.ai_summary ? `<div class="ai-box">
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--accent)">${esc(sig.ai_summary.label || "Résumé IA (à vérifier avec la source)")}</div>
+      <div style="font-weight:700;margin-top:3px">${esc(sig.ai_summary.title_plain_fr)}</div>
+      <div style="margin-top:3px">${esc(sig.ai_summary.summary_fr)}</div>
+      ${sig.ai_summary.why_now_fr ? `<div class="muted" style="margin-top:3px">Pourquoi maintenant : ${esc(sig.ai_summary.why_now_fr)}</div>` : ""}
+    </div>` : "";
+
+    const contraHtml = (sig.confidence.contradictions || []).length ? `<div class="warn-box">
+      ⚠ <strong>Contradiction détectée :</strong> ${sig.confidence.contradictions.map(c => esc(c.detail)).join(" · ")}
+    </div>` : "";
+
+    const changesHtml = (sig.changes_since_last_run || []).length
+      ? `<ul>${sig.changes_since_last_run.map(c => `<li>${esc(c.label)}</li>`).join("")}</ul>`
+      : `<p class="muted">Aucun changement enregistré depuis le run précédent.</p>`;
+
+    const obsRows = obs.length
+      ? `<table><thead><tr><th>Source</th><th>Date</th><th>Extrait / Diff</th><th>Lien</th></tr></thead><tbody>` +
+        obs.map(o => {
+          const href = safeHttpUrl(o.url);
+          return `<tr>
+            <td class="mono">${esc(o.source_id)}${o.version_num > 1 ? ` <span class="chip">v${o.version_num}</span>` : ""}<div class="muted">${esc(o.scope)}</div></td>
+            <td class="mono">${esc((o.published_at || o.observed_at || "").slice(0, 10))}</td>
+            <td>${linkifyCves((o.title || "").slice(0, 110))}${o.diff_summary ? `<div class="chip chip-hot" style="margin-top:4px">Diff : ${esc(o.diff_summary)}</div>` : ""}</td>
+            <td>${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">Avis ↗</a>` : "—"}</td>
+          </tr>`;
+        }).join("") + `</tbody></table>`
+      : `<p class="muted">Sources observées : ${esc((sig.sources || []).join(", "))}</p>`;
+
+    const drawer = document.getElementById("detailDrawer");
+    drawer.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+        <div>
+          <div class="mono muted">${esc(LANE_FR[sig.lane])} · règles v${esc(sig.provenance.rules_version)}</div>
+          <h2 style="margin:4px 0">${renderKeyLink(sig)}</h2>
+          <div style="font-size:14.5px;font-weight:700">${esc(sig.title)}</div>
+        </div>
+        <button class="btn btn-sm" id="btnCloseDrawer">✕ Fermer</button>
+      </div>
+      <div class="sig-actions">
+        <button class="btn btn-sm ${tr.state === "relevant" ? "btn-ok" : ""}" id="drRel">Pertinent</button>
+        <button class="btn btn-sm ${tr.state === "noise" ? "btn-bad" : ""}" id="drNoise">Bruit</button>
+        <button class="btn btn-sm" id="drSnooze">Snooze</button>
+        ${tr.state !== "new" ? `<button class="btn btn-sm" id="drNew">Réouvrir</button>` : ""}
+      </div>
+      ${extLinks}
+      ${aiHtml}
+      ${contraHtml}
+      <h3>1. Résumé</h3>
+      <div class="dim-grid">
+        <div class="box"><strong>Exploitation</strong><div>${explBadge(sig.exploitation.level)}</div><div class="muted" style="margin-top:4px">${esc(sig.exploitation.why)}</div></div>
+        <div class="box"><strong>Impact</strong><div>${impBadge(sig.impact.level)}</div><div class="muted" style="margin-top:4px">${esc(sig.impact.why)}</div></div>
+        <div class="box"><strong>Confiance</strong><div>${esc(CONF_FR[sig.confidence.level] || sig.confidence.level)}</div><div class="muted" style="margin-top:4px">${sig.confidence.primary_sources} source(s) primaire(s)</div></div>
+        <div class="box"><strong>Références</strong><div>${kevBadge(sig.status_refs.kev)}</div><div style="margin-top:4px">${certfrBadge(sig.status_refs.certfr)}</div><div class="muted" style="margin-top:4px">NVD : ${esc(sig.status_refs.nvd.state)} · Correctif : ${esc(sig.status_refs.patch.state)}${sig.status_refs.patch.version ? " (" + esc(sig.status_refs.patch.version) + ")" : ""}</div></div>
+      </div>
+      <div class="box" style="margin-top:10px">
+        <strong>EPSS :</strong> ${esc(fmtPct(ep.value))} ${ep.delta_7d != null ? `· Δ7j ${esc(fmtDelta(ep.delta_7d))}` : ""} ${ep.delta_30d != null ? `· Δ30j ${esc(fmtDelta(ep.delta_30d))}` : ""} ${ep.as_of ? `<span class="muted">(au ${esc(ep.as_of)})</span>` : ""} · <strong>CVSS :</strong> ${esc(sig.cvss_score ?? "n/a")}<br>
+        <strong>Produit racine :</strong> ${esc(sig.product.vendor)} / ${esc(sig.product.name)} <span class="muted">(${esc(sig.product.attribution_source)})</span>
+        ${sig.product.downstream_vendors.length ? `<div class="muted">Aval : ${esc(sig.product.downstream_vendors.join(", "))}</div>` : ""}
+      </div>
+      <p style="font-size:13px;margin-top:10px">${linkifyCves(sig.summary || "Aucun texte source disponible.")}</p>
+
+      <h3>2. Ce qui a changé</h3>
+      ${changesHtml}
+
+      <h3>3. Preuves (observations &amp; liens d'origine)</h3>
+      <div style="overflow-x:auto">${obsRows}</div>
+
+      <details style="margin-top:14px">
+        <summary class="muted" style="cursor:pointer;font-weight:700">Données brutes (JSON &amp; provenance)</summary>
+        <pre class="mono" style="background:var(--bg);padding:10px;border-radius:8px;overflow:auto;max-height:280px;font-size:11px">${esc(JSON.stringify({ provenance: sig.provenance, cwes: sig.cwes, cpe: sig.product.cpe, purl: sig.product.purl, observations_count: obs.length }, null, 2))}</pre>
+      </details>
+    `;
+    drawer.classList.add("open");
+    document.getElementById("drawerBg").classList.add("open");
+    document.getElementById("btnCloseDrawer").onclick = closeDetail;
+    document.getElementById("drRel").onclick = () => setTriage(sig, "relevant");
+    document.getElementById("drNoise").onclick = () => setTriage(sig, "noise");
+    document.getElementById("drSnooze").onclick = () => setTriage(sig, "snoozed");
+    const drNew = document.getElementById("drNew");
+    if (drNew) drNew.onclick = () => setTriage(sig, "new");
+  }
+
+  function closeDetail() {
+    document.getElementById("detailDrawer").classList.remove("open");
+    document.getElementById("drawerBg").classList.remove("open");
+    if (location.hash.startsWith("#/signal/")) history.replaceState(null, "", "#");
+  }
+
+  function renderHealth() {
+    const h = state.health || {};
+    const ss = h.sources_summary || {};
+    const metricsRows = (h.tool_metrics_by_rules || []).map(m => `<tr>
+      <td class="mono">${esc(m.rules_version)}</td>
+      <td>${m.early_signals_tracked}</td>
+      <td>${m.median_lead_before_kev_hours != null ? m.median_lead_before_kev_hours + " h (" + m.kev_lead_samples + ")" : "en attente"}</td>
+      <td>${m.precision_at_20 != null ? (m.precision_at_20 * 100).toFixed(0) + " %" : "—"}</td>
+      <td>${m.kev_recall != null ? (m.kev_recall * 100).toFixed(0) + " %" : "—"}</td>
+      <td>${m.noise_rate != null ? (m.noise_rate * 100).toFixed(0) + " % (" + m.triaged_count + ")" : "—"}</td>
+    </tr>`).join("");
+
+    const srcRows = (h.sources || []).map(s => {
+      const st = s.cached_304 ? "CACHE" : String(s.status || "—").toUpperCase();
+      const cls = (st === "OK" || st === "CACHE") ? "p-ok" : (st === "DEGRADED" || st === "RATE_LIMITED") ? "p-amb" : "p-red";
+      const avgTxt = s.avg_items_7d != null ? ` / ${s.avg_items_7d} moy.` : "";
       return `<tr>
-        <td><strong>${esc(s.name)}</strong><div class="mono muted">${esc(s.source_id)} · ${esc(s.category)}</div></td>
-        <td><span class="pill ${pillCls}">${esc(st)}</span>${cb.state === "open" ? `<div class="muted" style="color:var(--imm)">Circuit ouvert</div>` : ""}</td>
-        <td>${esc(lr.http_status ?? "—")}</td>
-        <td>${esc(lr.items_fetched ?? 0)}</td>
-        <td>${lr.duration_ms != null ? lr.duration_ms + " ms" : "—"}</td>
-        <td class="muted">${esc(lr.error || "")}</td>
-        <td>${STATIC ? (s.enabled ? "Active" : "Off") : `<button class="btn" data-toggle-src="${esc(s.source_id)}" data-enabled="${s.enabled ? 1 : 0}">${s.enabled ? "Désactiver" : "Activer"}</button>`}</td>
+        <td><strong>${esc(s.name)}</strong><div class="mono muted">${esc(s.source_id)} · ${esc(s.org)}</div></td>
+        <td><span class="pill p-gry">${esc(s.role)}</span></td>
+        <td><span class="pill ${cls}">${esc(st)}</span></td>
+        <td>${s.freshness_hours != null ? s.freshness_hours + " h" : "—"}</td>
+        <td>${s.items_fetched}${esc(avgTxt)}${s.parse_errors ? ` <span class="pill p-red">${s.parse_errors} parse err</span>` : ""}</td>
+        <td class="muted">${esc(s.impact_note || s.error || "—")}</td>
       </tr>`;
     }).join("");
-    el.innerHTML = `<div class="card">
-      <h2>Catalogue déclaratif &amp; santé réseau (${state.sources.length} sources)</h2>
-      <div style="overflow-x:auto">
-        <table><thead><tr><th>Source</th><th>Statut</th><th>HTTP</th><th>Items</th><th>Latence</th><th>Détail / Erreur</th><th>État</th></tr></thead><tbody>${rows}</tbody></table>
-      </div>
-    </div>`;
-    if (!STATIC) {
-      el.querySelectorAll("button[data-toggle-src]").forEach(btn => btn.onclick = async () => {
-        const next = btn.dataset.enabled !== "1";
-        await fetch("/api/sources/" + btn.dataset.toggleSrc, {
-          method: "PATCH", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ enabled: next, reset_circuit_breaker: next })
-        });
-        toast(`Source ${btn.dataset.toggleSrc} ${next ? "activée" : "désactivée"}.`);
-        loadAll();
-      });
-    }
-  }
 
-  async function openSignalDetail(key) {
-    let s = state.signals.find(x => x.signal_key === key);
-    if (!STATIC) {
-      try { s = await apiGet("/api/signals/" + encodeURIComponent(key)); } catch (_) {}
-    }
-    if (!s) return;
-    const bd = s.score_breakdown || {};
-    const dims = [
-      ["EPSS / Δ7j", bd.epss || 0, 24],
-      ["Avance pré-NVD/CERT", bd.lead_time || 0, 16],
-      ["Pré-CVE", bd.pre_cve || 0, 12],
-      ["Convergence", bd.convergence || 0, 18],
-      ["Armement / SSVC", bd.weaponization || 0, 20],
-      ["Surface / CWE", bd.surface_cwe || 0, 14],
-      ["Cluster / Rafale", bd.cluster || 0, 12],
-      ["Watchlist", bd.watchlist || 0, 10],
-    ];
-    const cveId = (CVE_SINGLE_RE.test(String(s.cve_id || "")) ? String(s.cve_id) : (CVE_SINGLE_RE.test(String(s.signal_key || "")) ? String(s.signal_key) : "")).toUpperCase();
-    const extLinksHtml = cveId ? `<div class="ext-links">
-      <a class="ext-link-btn" href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cveId)}" target="_blank" rel="noopener noreferrer">NVD (NIST) ↗</a>
-      <a class="ext-link-btn" href="https://www.cve.org/CVERecord?id=${encodeURIComponent(cveId)}" target="_blank" rel="noopener noreferrer">CVE.org ↗</a>
-      <a class="ext-link-btn" href="https://vulnerability.circl.lu/vuln/${encodeURIComponent(cveId)}" target="_blank" rel="noopener noreferrer">CIRCL ↗</a>
-      <a class="ext-link-btn" href="https://www.cert.ssi.gouv.fr/?s=${encodeURIComponent(cveId)}" target="_blank" rel="noopener noreferrer">CERT-FR ↗</a>
-    </div>` : "";
-    const body = document.getElementById("signalModalBody");
-    body.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
-        <div>
-          <div class="mono muted">${renderSignalKeyLink(s.signal_key, s.cve_id)} · Attribution : ${esc(s.attribution_source || "—")}</div>
-          <h2 style="margin:4px 0 6px">${esc(s.title)}</h2>
-          ${levelPill(s.level, s.score)}
-          ${s.is_pre_kev ? `<span class="pill pill-em">Pré-KEV</span>` : ""}
-          ${s.is_pre_certfr ? `<span class="pill pill-em">Pré-CERT-FR</span>` : ""}
-          ${s.reactivated_legacy ? `<span class="pill pill-imm">Ancienne CVE réactivée</span>` : ""}
-          ${s.age_decay_applied ? `<span class="pill pill-fa">Décroissance temporelle (${s.age_days}j)</span>` : ""}
-          ${extLinksHtml}
+    document.getElementById("panel-health").innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <h2>Mesure réelle de l'outil (par version de règles)</h2>
+          <p class="muted">Le délai gagné avant KEV inclut explicitement les valeurs négatives (signal classé après KEV).</p>
+          <table><thead><tr><th>Règles</th><th>Précoces suivis</th><th>Délai médian KEV</th><th>Précision@20</th><th>Rappel KEV</th><th>Taux bruit</th></tr></thead><tbody>${metricsRows}</tbody></table>
         </div>
-        <button class="btn" id="closeModalBtn">✕ Fermer</button>
+        <div class="card">
+          <h2>Triage local (sauvegarde / transfert)</h2>
+          <p class="muted">Exportez ou importez vos décisions <em>Pertinent / Bruit / Snooze</em> entre navigateurs ou machines.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <button class="btn" id="btnExportTriage">Exporter triage JSON</button>
+            <label class="btn" style="display:inline-flex;align-items:center">Importer JSON <input type="file" id="inpImportTriage" accept="application/json" style="display:none"></label>
+          </div>
+          <div class="muted" style="margin-top:10px">Sources : <strong>${ss.ok || 0}/${ss.enabled || 0}</strong> OK · ${ss.degraded || 0} dégradées · ${ss.rate_limited || 0} 429 · ${ss.error || 0} erreurs · KEV : <strong>${h.kev_catalog_size || 0}</strong> CVE</div>
+        </div>
       </div>
-      <p style="margin-top:12px">${linkifyCves(s.summary || "Aucun résumé détaillé.")}</p>
-      <div class="dim-grid">
-        <div class="guide-box"><h4>Composant racine</h4><div><strong>${esc(s.root_vendor || "—")} / ${esc(s.root_product || "—")}</strong></div><div class="mono muted">${esc(s.root_purl || s.root_cpe || "Aucun CPE/PURL")}</div></div>
-        <div class="guide-box"><h4>Éditeurs impactés en aval</h4><div>${esc((s.downstream_vendors || []).join(", ") || "Aucun relais aval distinct")}</div></div>
-        <div class="guide-box"><h4>Métriques exploitabilité</h4><div>CVSS : <strong>${esc(s.cvss_score ?? "n/a")}</strong> · EPSS : <strong>${fmtPct(s.epss_score)}</strong></div><div class="muted">Δ7j : ${fmtDelta(s.epss_delta_7d)} · Δ30j : ${fmtDelta(s.epss_delta_30d)}</div></div>
-      </div>
-      <h3>Décomposition du score (0–100)</h3>
-      <div class="dim-grid">
-        ${dims.map(([lbl, v, max]) => `<div><div style="display:flex;justify-content:space-between;font-size:12px"><span>${esc(lbl)}</span><strong>${v}/${max}</strong></div><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, Math.round((v / max) * 100))}%"></div></div></div>`).join("")}
-      </div>
-      <h3>Justifications</h3>
-      <ul>${(bd.reasons || ["Score standard"]).map(r => `<li>${linkifyCves(r)}</li>`).join("")}</ul>
-      <h3>Sources observées (${(s.sources || []).length})</h3>
-      <div class="mono muted">${esc((s.sources || []).join(", "))}</div>
-      ${(s.timeline || []).length ? `<h3>Timeline des détections</h3><table><thead><tr><th>Source</th><th>Catégorie</th><th>Date publiée</th><th>Première vue</th></tr></thead><tbody>${s.timeline.map(t => `<tr><td class="mono">${esc(t.source_id)}</td><td>${esc(t.source_category)}</td><td class="mono">${esc(t.published_at || "—")}</td><td class="mono">${esc(t.first_seen_at || "—")}</td></tr>`).join("")}</tbody></table>` : ""}
-    `;
-    document.getElementById("signalModal").classList.add("open");
-    document.getElementById("closeModalBtn").onclick = () => document.getElementById("signalModal").classList.remove("open");
+      <div class="card">
+        <h2>Santé des sources &amp; impact sur les données</h2>
+        <div style="overflow-x:auto">
+          <table><thead><tr><th>Source</th><th>Rôle</th><th>Statut</th><th>Fraîcheur</th><th>Items (vs 7 j)</th><th>Impact / Erreur</th></tr></thead><tbody>${srcRows}</tbody></table>
+        </div>
+      </div>`;
+
+    document.getElementById("btnExportTriage").onclick = () => {
+      const blob = new Blob([JSON.stringify(state.localTriage, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "vigisignal_triage.json";
+      a.click();
+    };
+    document.getElementById("inpImportTriage").onchange = async e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        const obj = JSON.parse(await f.text());
+        if (obj && typeof obj === "object") {
+          state.localTriage = { ...state.localTriage, ...obj };
+          saveLocalTriage();
+          toast("Triage importé.");
+          renderQueue();
+        }
+      } catch (_) { toast("Fichier JSON invalide."); }
+    };
   }
 
-  // Wiring
+  function renderTrends() {
+    const tr = state.trends || {};
+    const daily = tr.daily_stacked || [];
+    const hideCtx = state.hideContextTrend;
+    const descLevels = [
+      ["confirmed_exploited", "Confirmé exploité", "var(--red)"],
+      ["early_signal", "Signal précoce", "var(--amb)"],
+      ["context", "Contexte", "var(--gry)"]
+    ];
+    const stackLevels = hideCtx
+      ? [["early_signal", "var(--amb)"], ["confirmed_exploited", "var(--red)"]]
+      : [["context", "var(--gry)"], ["early_signal", "var(--amb)"], ["confirmed_exploited", "var(--red)"]];
+    const sum14 = { confirmed_exploited: 0, early_signal: 0, context: 0 };
+    daily.forEach(d => descLevels.forEach(([k]) => { sum14[k] += d[k] || 0; }));
+    const visTot = d => stackLevels.reduce((a, [k]) => a + (d[k] || 0), 0);
+    const maxTot = Math.max(1, ...daily.map(visTot));
+    const ticks = Array.from(new Set([0, Math.round(maxTot / 3), Math.round(2 * maxTot / 3), maxTot])).sort((a, b) => a - b);
+
+    const BW = 860, BH = 240, PL = 48, PR = 18, PT = 22, PB = 34;
+    const pw = BW - PL - PR, ph = BH - PT - PB;
+    const step = pw / Math.max(1, daily.length);
+    const yVal = v => PT + ph - (v / maxTot) * ph;
+    let dSvg = `<svg viewBox="0 0 ${BW} ${BH}" width="100%" style="max-height:255px">`;
+    ticks.forEach(t => {
+      const y = yVal(t);
+      if (t > 0) dSvg += `<line x1="${PL}" y1="${y.toFixed(1)}" x2="${BW - PR}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-dasharray="3 3"/>`;
+      dSvg += `<text x="${PL - 8}" y="${(y + 3.5).toFixed(1)}" fill="var(--text-muted)" font-size="10" text-anchor="end">${t}</text>`;
+    });
+    dSvg += `<line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + ph}" stroke="var(--text-muted)"/>`;
+    dSvg += `<line x1="${PL}" y1="${PT + ph}" x2="${BW - PR}" y2="${PT + ph}" stroke="var(--text-muted)"/>`;
+    dSvg += `<text x="14" y="${PT + ph / 2}" fill="var(--text-muted)" font-size="10.5" text-anchor="middle" transform="rotate(-90 14 ${PT + ph / 2})">Signaux / jour</text>`;
+    daily.forEach((d, idx) => {
+      const bx = PL + idx * step + 5, bw = Math.max(10, step - 10);
+      let yc = PT + ph;
+      stackLevels.forEach(([k, col]) => {
+        const v = d[k] || 0;
+        if (!v) return;
+        const hh = (v / maxTot) * ph;
+        yc -= hh;
+        dSvg += `<rect x="${bx.toFixed(1)}" y="${yc.toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" fill="${col}"><title>${esc(d.date)} · ${esc(LANE_FR[k])} : ${v}</title></rect>`;
+      });
+      const vt = visTot(d);
+      if (vt > 0) dSvg += `<text x="${(bx + bw / 2).toFixed(1)}" y="${Math.max(12, yc - 5).toFixed(1)}" fill="var(--text-muted)" font-size="9.5" text-anchor="middle">${vt}</text>`;
+      dSvg += `<text x="${(bx + bw / 2).toFixed(1)}" y="${PT + ph + 16}" fill="var(--text-muted)" font-size="9.5" text-anchor="middle">${esc(d.date.slice(5))}</text>`;
+    });
+    dSvg += `</svg>`;
+
+    const legHtml = `<div class="chart-legend">` + descLevels.map(([k, lbl, col]) =>
+      `<span class="legend-item${hideCtx && k === "context" ? " dimmed" : ""}"><span class="swatch" style="background:${col}"></span>${esc(lbl)} : <strong>${sum14[k]}</strong></span>`
+    ).join("") + `</div>`;
+
+    // Matrice CVSS x EPSS
+    const pts = tr.cvss_epss_matrix || [];
+    const MW = 520, MH = 270, MP = 42;
+    const xC = c => MP + (Math.max(0, Math.min(10, c)) / 10) * (MW - 2 * MP);
+    const yE = e => MH - MP - Math.max(0, Math.min(1, e)) * (MH - 2 * MP);
+    const qX = xC(7), qY = yE(0.15);
+    let mSvg = `<svg viewBox="0 0 ${MW} ${MH}" width="100%" style="max-height:280px">
+      <line x1="${qX}" y1="${MP}" x2="${qX}" y2="${MH - MP}" stroke="var(--border)" stroke-dasharray="4 4"/>
+      <line x1="${MP}" y1="${qY}" x2="${MW - MP}" y2="${qY}" stroke="var(--border)" stroke-dasharray="4 4"/>
+      <line x1="${MP}" y1="${MH - MP}" x2="${MW - MP}" y2="${MH - MP}" stroke="var(--text-muted)"/>
+      <line x1="${MP}" y1="${MP}" x2="${MP}" y2="${MH - MP}" stroke="var(--text-muted)"/>
+      <text x="${qX}" y="${MH - MP + 13}" fill="var(--text-muted)" font-size="9.5" text-anchor="middle">7.0</text>
+      <text x="${MP - 5}" y="${qY + 3}" fill="var(--text-muted)" font-size="9.5" text-anchor="end">15%</text>
+      <text x="${MW / 2}" y="${MH - 8}" fill="var(--text-muted)" font-size="10.5" text-anchor="middle">CVSS (0 → 10)</text>
+      <text x="14" y="${MH / 2}" fill="var(--text-muted)" font-size="10.5" text-anchor="middle" transform="rotate(-90 14 ${MH / 2})">EPSS (0 → 100%)</text>`;
+    pts.forEach(p => {
+      const col = p.lane === "confirmed_exploited" ? "var(--red)" : p.lane === "early_signal" ? "var(--amb)" : "var(--gry)";
+      mSvg += `<circle cx="${xC(p.cvss).toFixed(1)}" cy="${yE(p.epss).toFixed(1)}" r="${p.kev ? 5.5 : 4}" fill="${col}" fill-opacity="0.82" stroke="${p.kev ? '#fff' : 'none'}" stroke-width="1"><title>${esc(p.signal_key)} · CVSS ${p.cvss} · EPSS ${fmtPct(p.epss)}</title></circle>`;
+    });
+    mSvg += `</svg><div class="chart-legend"><span class="legend-item"><span class="swatch" style="background:var(--red);border-radius:50%"></span>Confirmé exploité</span><span class="legend-item"><span class="swatch" style="background:var(--amb);border-radius:50%"></span>Signal précoce</span><span class="legend-item"><span class="swatch" style="background:var(--gry);border-radius:50%"></span>Contexte</span><span class="legend-item">Contour blanc = KEV</span></div>`;
+
+    // Trajectoires EPSS
+    const trajs = tr.epss_trajectories || [];
+    const cols = ["#f43f5e", "#f59e0b", "#38bdf8", "#10b981", "#a78bfa", "#fb7185", "#60a5fa", "#34d399"];
+    let tHtml = `<p class="muted">Pas encore d'historique EPSS multi-points en hausse.</p>`;
+    if (trajs.length) {
+      const maxE = Math.max(0.05, ...trajs.flatMap(t => t.series.map(pt => pt.epss)));
+      const maxL = Math.max(2, ...trajs.map(t => t.series.length));
+      let eSvg = `<svg viewBox="0 0 ${MW} ${MH}" width="100%" style="max-height:280px">
+        <line x1="${MP}" y1="${MH - MP}" x2="${MW - MP}" y2="${MH - MP}" stroke="var(--text-muted)"/>
+        <line x1="${MP}" y1="${MP}" x2="${MP}" y2="${MH - MP}" stroke="var(--text-muted)"/>
+        <text x="${MP - 6}" y="${MP + 4}" fill="var(--text-muted)" font-size="10" text-anchor="end">${(maxE * 100).toFixed(0)}%</text>
+        <text x="${MP - 6}" y="${MH - MP}" fill="var(--text-muted)" font-size="10" text-anchor="end">0%</text>`;
+      trajs.forEach((t, i) => {
+        const d = t.series.map((pt, j) => `${j ? "L" : "M"}${(MP + (j / Math.max(1, maxL - 1)) * (MW - 2 * MP)).toFixed(1)},${(MH - MP - (pt.epss / maxE) * (MH - 2 * MP)).toFixed(1)}`).join(" ");
+        eSvg += `<path d="${d}" fill="none" stroke="${cols[i % cols.length]}" stroke-width="2.2"><title>${esc(t.signal_key)} · Δ7j ${fmtDelta(t.delta_7d)}</title></path>`;
+      });
+      eSvg += `</svg><div class="chart-legend">` + trajs.map((t, i) =>
+        `<span class="legend-item"><span class="swatch" style="background:${cols[i % cols.length]}"></span><a class="cve-link mono" href="${cveUrl(t.signal_key)}" target="_blank" rel="noopener noreferrer">${esc(t.signal_key)} ↗</a> (${fmtPct(t.epss)})</span>`
+      ).join("") + `</div>`;
+      tHtml = eSvg;
+    }
+
+    const topP = (tr.top_products || []).map(p => `<tr><td>${esc(p.name)}</td><td>${p.early_signal}</td><td>${p.confirmed_exploited}</td><td>${p.total}</td></tr>`).join("");
+
+    document.getElementById("panel-trends").innerHTML = `
+      <div class="card">
+        <h2>Évolution journalière (14 jours) par file <label class="chk" style="margin:0"><input type="checkbox" id="chkHideCtx" ${hideCtx ? "checked" : ""}> Masquer « Contexte »</label></h2>
+        ${legHtml}${dSvg}
+      </div>
+      <div class="grid-2">
+        <div class="card"><h2>Matrice CVSS × EPSS</h2>${mSvg}</div>
+        <div class="card"><h2>Trajectoires EPSS (hausses Δ7j)</h2>${tHtml}</div>
+      </div>
+      <div class="card">
+        <h2>Top produits racines actifs</h2>
+        <table><thead><tr><th>Produit</th><th>Précoce</th><th>Confirmé exploité</th><th>Total</th></tr></thead><tbody>${topP || '<tr><td colspan="4" class="muted">Aucune donnée.</td></tr>'}</tbody></table>
+      </div>`;
+    document.getElementById("chkHideCtx").onchange = e => { state.hideContextTrend = e.target.checked; renderTrends(); };
+  }
+
+  // Event delegation (zéro onclick inline pour CSP stricte)
+  document.addEventListener("click", e => {
+    if (e.target.closest("a[data-ext='1']")) return;
+    const laneBtn = e.target.closest(".lane-btn");
+    if (laneBtn) { state.lane = laneBtn.dataset.lane; state.page = 1; renderQueue(); return; }
+    const grp = e.target.closest("[data-toggle-group]");
+    if (grp) {
+      const gn = grp.dataset.toggleGroup;
+      if (state.collapsedGroups.has(gn)) state.collapsedGroups.delete(gn); else state.collapsedGroups.add(gn);
+      renderQueue(); return;
+    }
+    const actBtn = e.target.closest("button[data-act]");
+    if (actBtn) {
+      const key = actBtn.dataset.key;
+      const sig = state.signals.find(x => x.signal_key === key);
+      if (!sig) return;
+      if (actBtn.dataset.act === "detail") openDetail(key);
+      else setTriage(sig, actBtn.dataset.act);
+      return;
+    }
+    const card = e.target.closest(".sig-card");
+    if (card && !e.target.closest("button") && !e.target.closest("a")) {
+      openDetail(card.dataset.key);
+    }
+  });
+
   document.querySelectorAll(".tab").forEach(tab => {
-    tab.onclick = () => {
+    tab.addEventListener("click", () => {
       document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
       document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
       tab.classList.add("active");
       document.getElementById("panel-" + tab.dataset.tab).classList.add("active");
-    };
+    });
   });
-  document.getElementById("btnTheme").onclick = () => {
+  document.getElementById("btnTheme").addEventListener("click", () => {
     const html = document.documentElement;
     html.dataset.theme = html.dataset.theme === "dark" ? "light" : "dark";
-  };
-  document.getElementById("modeRootBtn").onclick = () => { state.analyticsMode = "root"; renderAnalytics(); };
-  document.getElementById("modeDownBtn").onclick = () => { state.analyticsMode = "downstream"; renderAnalytics(); };
-  document.getElementById("dailyHideFaible").onchange = e => { state.dailyHideFaible = e.target.checked; renderAnalytics(); };
-  document.getElementById("btnFilterApply").onclick = applySignalFilters;
-  document.getElementById("sigSort").onchange = applySignalFilters;
-  document.getElementById("sigLevel").onchange = applySignalFilters;
-  document.getElementById("sigSearch").addEventListener("keydown", e => { if (e.key === "Enter") applySignalFilters(); });
-  document.getElementById("signalModal").onclick = e => { if (e.target.id === "signalModal") e.target.classList.remove("open"); };
-  document.getElementById("btnCollect").onclick = async () => {
-    toast("Collecte asynchrone en cours…");
-    try {
-      const r = await fetch("/api/collect", { method: "POST" });
-      const data = await r.json();
-      toast(`Collecte terminée : ${data.sources_ok}/${data.sources_total} OK en ${(data.duration_ms / 1000).toFixed(1)} s`);
-      loadAll();
-    } catch (err) {
-      toast("Erreur collecte : " + err.message);
+  });
+  document.getElementById("drawerBg").addEventListener("click", closeDetail);
+  document.getElementById("fltSearch").addEventListener("input", e => { state.search = e.target.value; state.page = 1; renderQueue(); });
+  document.getElementById("fltProduct").addEventListener("change", e => { state.product = e.target.value; state.page = 1; renderQueue(); });
+  document.getElementById("fltExpl").addEventListener("change", e => { state.expl = e.target.value; state.page = 1; renderQueue(); });
+  document.getElementById("fltSort").addEventListener("change", e => { state.sort = e.target.value; state.page = 1; renderQueue(); });
+  document.getElementById("fltChangedOnly").addEventListener("change", e => { state.changedOnly = e.target.checked; state.page = 1; renderQueue(); });
+  document.getElementById("fltShowTriaged").addEventListener("change", e => { state.showTriaged = e.target.checked; state.page = 1; renderQueue(); });
+  document.getElementById("fltGroupProduct").addEventListener("change", e => { state.groupProduct = e.target.checked; renderQueue(); });
+  document.getElementById("btnResetFilters").addEventListener("click", () => {
+    state.search = ""; state.product = ""; state.expl = ""; state.changedOnly = false; state.showTriaged = false; state.page = 1;
+    document.getElementById("fltSearch").value = "";
+    document.getElementById("fltProduct").value = "";
+    document.getElementById("fltExpl").value = "";
+    document.getElementById("fltChangedOnly").checked = false;
+    document.getElementById("fltShowTriaged").checked = false;
+    renderQueue();
+  });
+  document.getElementById("btnMarkVisited").addEventListener("click", () => {
+    state.lastVisit = new Date().toISOString();
+    localStorage.setItem(LS_LAST_VISIT, state.lastVisit);
+    toast("Curseur « dernière visite » mis à jour.");
+  });
+
+  // Raccourcis clavier (j/k/Enter/p/b/s/Esc)
+  document.addEventListener("keydown", e => {
+    if (e.target.matches("input, textarea, select")) return;
+    if (e.key === "Escape") { closeDetail(); return; }
+    if (!state.visibleKeys.length) return;
+    const idx = Math.max(0, state.visibleKeys.indexOf(state.selectedKey));
+    if (e.key === "j") {
+      state.selectedKey = state.visibleKeys[Math.min(state.visibleKeys.length - 1, state.selectedKey ? idx + 1 : 0)];
+      renderQueue();
+    } else if (e.key === "k") {
+      state.selectedKey = state.visibleKeys[Math.max(0, idx - 1)];
+      renderQueue();
+    } else if (e.key === "Enter" && state.selectedKey) {
+      openDetail(state.selectedKey);
+    } else if ((e.key === "p" || e.key === "b" || e.key === "s") && state.selectedKey) {
+      const sig = state.signals.find(x => x.signal_key === state.selectedKey);
+      if (sig) setTriage(sig, e.key === "p" ? "relevant" : e.key === "b" ? "noise" : "snoozed");
     }
-  };
+  });
 
   loadAll().catch(err => {
-    document.getElementById("lastRunLabel").textContent = "Erreur : " + err.message;
+    document.getElementById("lastRunLabel").textContent = "Erreur de chargement : " + err.message;
   });
 })();
 </script>

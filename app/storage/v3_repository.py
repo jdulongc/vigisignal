@@ -1,0 +1,1129 @@
+"""Repository SQLite VigiSignal v3 :
+- Catalogues complets `kev_catalog` et `certfr_catalog`
+- Observations append-only versionnées (`observations` + `observation_cves` N:N)
+- Historique EPSS local (`epss_history`)
+- Signaux v3 (2 dimensions, 3 files) + FTS5 sécurisé contre les XSS
+- Décisions de triage (`triage_decisions`), snapshots v3, manifests reproductibles
+- Santé des sources (`source_health_runs`), cooldowns 429 (`domain_cooldowns`), résumés IA isolés.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import html
+import json
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
+
+from app.storage.database import Database, sanitize_fts5_query, utc_now_iso
+from app.storage.repositories import Repository
+
+_MARK_START = "[[VS_MARK_S_9F2A]]"
+_MARK_END = "[[VS_MARK_E_9F2A]]"
+
+
+def _json_dumps(obj: Any) -> str:
+    return json.dumps(obj, ensure_ascii=False)
+
+
+def _json_loads(raw: str | None, default: Any) -> Any:
+    if not raw:
+        return default
+    try:
+        return json.loads(raw)
+    except Exception:
+        return default
+
+
+def safe_fts_snippet(raw_snippet: str | None) -> str:
+    """Échappe strictement le HTML externe issu de FTS5 puis ne réinsère que `<mark>` (anti-XSS 5.7)."""
+    if not raw_snippet:
+        return ""
+    escaped = html.escape(raw_snippet)
+    return escaped.replace(_MARK_START, "<mark>").replace(_MARK_END, "</mark>")
+
+
+def _row_to_signal_v3(row: Any) -> dict[str, Any]:
+    d = dict(row)
+    return {
+        "signal_key": d["signal_key"],
+        "cve_id": d.get("cve_id"),
+        "title": d["title"],
+        "title_plain": d.get("title_plain") or d["title"],
+        "summary": d.get("summary") or "",
+        "lane": d["lane"],
+        "priority_rank": int(d.get("priority_rank") or 0),
+        "exploitation": {
+            "level": d["exploitation_level"],
+            "why": d.get("exploitation_why") or "",
+            "evidence_ids": _json_loads(d.get("exploitation_evidence_json"), []),
+        },
+        "impact": {
+            "level": d["impact_level"],
+            "why": d.get("impact_why") or "",
+        },
+        "confidence": {
+            "level": d["confidence_level"],
+            "primary_sources": int(d.get("primary_sources_count") or 0),
+            "contradictions": _json_loads(d.get("contradictions_json"), []),
+        },
+        "status_refs": {
+            "kev": {"state": d.get("kev_state") or "unknown", "date": d.get("kev_date")},
+            "certfr": {"state": d.get("certfr_state") or "unknown", "url": d.get("certfr_url")},
+            "nvd": {"state": d.get("nvd_state") or "unknown"},
+            "epss": {
+                "value": d.get("epss_value"),
+                "percentile": d.get("epss_percentile"),
+                "delta_7d": d.get("epss_delta_7d"),
+                "delta_30d": d.get("epss_delta_30d"),
+                "as_of": d.get("epss_as_of"),
+                "state": d.get("epss_state") or "not_fetched",
+                "series": _json_loads(d.get("epss_series_json"), []),
+            },
+            "patch": {"state": d.get("patch_state") or "unknown", "version": d.get("patch_version")},
+        },
+        "product": {
+            "vendor": d.get("root_vendor") or "Inconnu",
+            "name": d.get("root_product") or "Non identifié",
+            "cpe": d.get("root_cpe"),
+            "purl": d.get("root_purl"),
+            "attribution_source": d.get("attribution_source") or "unknown",
+            "downstream_vendors": _json_loads(d.get("downstream_vendors_json"), []),
+        },
+        "cvss_score": d.get("cvss_score"),
+        "cvss_vector": d.get("cvss_vector"),
+        "cwes": _json_loads(d.get("cwes_json"), []),
+        "sources": _json_loads(d.get("sources_json"), []),
+        "source_count": int(d.get("source_count") or 0),
+        "changes_since_last_run": _json_loads(d.get("changes_json"), []),
+        "observation_window": {"from": d.get("observation_from"), "to": d.get("observation_to")},
+        "suggested_action": d.get("suggested_action") or "watch",
+        "watchlist_match": bool(d.get("watchlist_match")),
+        "ai_summary": _json_loads(d.get("ai_summary_json"), None),
+        "provenance": {
+            "rules_version": d["rules_version"],
+            "run_id": d["run_id"],
+            "computed_at": d["computed_at"],
+        },
+        "first_published_at": d.get("first_published_at"),
+        "first_seen_at": d["first_seen_at"],
+        "last_seen_at": d["last_seen_at"],
+        "is_active": bool(d.get("is_active", 1)),
+    }
+
+
+def _observation_content_hash(item: dict[str, Any]) -> str:
+    payload = {
+        "title": item.get("title") or "",
+        "summary": item.get("summary") or "",
+        "url": item.get("url") or "",
+        "cvss_score": item.get("cvss_score"),
+        "cves": sorted(set(item.get("cve_ids") or [])),
+        "tags": sorted(set(item.get("tags") or [])),
+        "flags": item.get("structured_flags") or {},
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:24]
+
+
+def _compute_obs_diff(prev: dict[str, Any], cur: dict[str, Any]) -> str | None:
+    diffs: list[str] = []
+    prev_text = f"{prev.get('title') or ''} {prev.get('summary') or ''}".lower()
+    cur_text = f"{cur.get('title') or ''} {cur.get('summary') or ''}".lower()
+    for kw, label in (
+        ("exploited in the wild", 'ajout de "exploited in the wild"'),
+        ("actively exploited", 'ajout de "actively exploited"'),
+        ("in the wild", 'ajout de "in the wild"'),
+        ("exploitation active", 'ajout de "exploitation active"'),
+        ("proof of concept", 'ajout de "proof of concept"'),
+        ("patch", "mention de correctif ajoutée"),
+        ("workaround", "mention de contournement ajoutée"),
+    ):
+        if kw not in prev_text and kw in cur_text:
+            diffs.append(label)
+    prev_flags = _json_loads(prev.get("structured_flags_json"), {})
+    cur_flags = cur.get("structured_flags") or {}
+    if not prev_flags.get("active_exploitation") and cur_flags.get("active_exploitation"):
+        diffs.append("flag exploitation active activé")
+    if prev.get("cvss_score") != cur.get("cvss_score") and cur.get("cvss_score") is not None:
+        diffs.append(f"CVSS {prev.get('cvss_score') or 'n/a'} → {cur.get('cvss_score')}")
+    prev_cves = set(prev.get("_cves") or [])
+    cur_cves = set(cur.get("cve_ids") or [])
+    new_cves = sorted(cur_cves - prev_cves)
+    if new_cves:
+        diffs.append(f"+{len(new_cves)} CVE ({', '.join(new_cves[:3])})")
+    if not diffs and (prev.get("title") != cur.get("title") or (prev.get("summary") or "")[:300] != (cur.get("summary") or "")[:300]):
+        diffs.append("contenu de l'avis mis à jour")
+    return " ; ".join(diffs) if diffs else None
+
+
+class V3Repository(Repository):
+    """Étend `Repository` avec toutes les tables et requêtes VigiSignal v3."""
+
+    def __init__(self, db: Database) -> None:
+        super().__init__(db)
+
+    # ------------------------------------------------------------------
+    # Domain cooldowns (HTTP 429 Retry-After)
+    # ------------------------------------------------------------------
+    def get_domain_cooldown(self, host: str) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            r = conn.execute("SELECT * FROM domain_cooldowns WHERE host = ?", (host.lower(),)).fetchone()
+            return dict(r) if r else None
+
+    def set_domain_cooldown(self, host: str, cooldown_until: str, reason: str) -> None:
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO domain_cooldowns(host, cooldown_until, reason, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(host) DO UPDATE SET
+                    cooldown_until = excluded.cooldown_until,
+                    reason = excluded.reason,
+                    updated_at = excluded.updated_at
+                """,
+                (host.lower(), cooldown_until, reason[:240], utc_now_iso()),
+            )
+
+    def list_domain_cooldowns(self) -> list[dict[str, Any]]:
+        with self.db.session() as conn:
+            return [dict(r) for r in conn.execute("SELECT * FROM domain_cooldowns ORDER BY cooldown_until DESC").fetchall()]
+
+    # ------------------------------------------------------------------
+    # Catalogues de référence complets : CISA KEV & CERT-FR
+    # ------------------------------------------------------------------
+    def replace_kev_catalog(self, entries: list[dict[str, Any]], updated_at: str) -> int:
+        if not entries:
+            return 0
+        with self.db.session() as conn:
+            conn.executemany(
+                """
+                INSERT INTO kev_catalog(
+                    cve_id, vendor_project, product, vulnerability_name,
+                    date_added, due_date, known_ransomware, short_description, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(cve_id) DO UPDATE SET
+                    vendor_project = excluded.vendor_project,
+                    product = excluded.product,
+                    vulnerability_name = excluded.vulnerability_name,
+                    date_added = excluded.date_added,
+                    due_date = excluded.due_date,
+                    known_ransomware = excluded.known_ransomware,
+                    short_description = excluded.short_description,
+                    updated_at = excluded.updated_at
+                """,
+                [
+                    (
+                        e["cve_id"],
+                        e.get("vendor_project"),
+                        e.get("product"),
+                        e.get("vulnerability_name"),
+                        e.get("date_added"),
+                        e.get("due_date"),
+                        int(e.get("known_ransomware", 0)),
+                        e.get("short_description"),
+                        updated_at,
+                    )
+                    for e in entries
+                ],
+            )
+            return len(entries)
+
+    def load_kev_catalog_map(self) -> dict[str, dict[str, Any]]:
+        with self.db.session() as conn:
+            rows = conn.execute("SELECT * FROM kev_catalog").fetchall()
+            return {r["cve_id"]: dict(r) for r in rows}
+
+    def count_kev_catalog(self) -> int:
+        with self.db.session() as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM kev_catalog").fetchone()[0])
+
+    def upsert_certfr_catalog(self, entries: list[dict[str, Any]], seen_at: str) -> int:
+        if not entries:
+            return 0
+        with self.db.session() as conn:
+            conn.executemany(
+                """
+                INSERT INTO certfr_catalog(cve_id, ref_id, feed_type, title, url, published_at, first_seen_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(cve_id, ref_id) DO UPDATE SET
+                    feed_type = excluded.feed_type,
+                    title = excluded.title,
+                    url = excluded.url,
+                    published_at = COALESCE(certfr_catalog.published_at, excluded.published_at)
+                """,
+                [
+                    (
+                        e["cve_id"],
+                        e["ref_id"],
+                        e.get("feed_type") or "advisory",
+                        (e.get("title") or "")[:300],
+                        e.get("url") or "",
+                        e.get("published_at"),
+                        seen_at,
+                    )
+                    for e in entries
+                ],
+            )
+            return len(entries)
+
+    def load_certfr_catalog_map(self) -> dict[str, dict[str, Any]]:
+        with self.db.session() as conn:
+            rows = conn.execute(
+                "SELECT * FROM certfr_catalog ORDER BY CASE feed_type WHEN 'alert' THEN 0 ELSE 1 END, published_at DESC"
+            ).fetchall()
+            out: dict[str, dict[str, Any]] = {}
+            for r in rows:
+                out.setdefault(r["cve_id"], dict(r))
+            return out
+
+    # ------------------------------------------------------------------
+    # Observations append-only & liaison N:N (sans plafond à 5 CVE)
+    # ------------------------------------------------------------------
+    def record_observations(self, run_id: str, items: list[dict[str, Any]], observed_at: str) -> dict[str, int]:
+        """Ajoute uniquement les observations nouvelles ou modifiées (append-only par content_hash)."""
+        inserted = 0
+        updated_versions = 0
+        unchanged = 0
+        with self.db.session() as conn:
+            for item in items:
+                sid = str(item["source_id"])
+                ext_id = str(item["external_id"])
+                cves = sorted({str(c).upper() for c in (item.get("cve_ids") or []) if str(c).upper().startswith("CVE-")})
+                scope = "single_cve" if len(cves) == 1 else ("bulletin" if len(cves) > 1 else "pre_cve")
+                chash = _observation_content_hash({**item, "cve_ids": cves})
+
+                prev_row = conn.execute(
+                    """
+                    SELECT * FROM observations
+                    WHERE source_id = ? AND external_id = ?
+                    ORDER BY version_num DESC, obs_id DESC LIMIT 1
+                    """,
+                    (sid, ext_id),
+                ).fetchone()
+
+                if prev_row and prev_row["content_hash"] == chash:
+                    unchanged += 1
+                    continue
+
+                version_num = int(prev_row["version_num"]) + 1 if prev_row else 1
+                diff_summary = None
+                if prev_row:
+                    prev_dict = dict(prev_row)
+                    prev_dict["_cves"] = [
+                        r["cve_id"]
+                        for r in conn.execute(
+                            "SELECT cve_id FROM observation_cves WHERE obs_id = ?", (prev_row["obs_id"],)
+                        ).fetchall()
+                    ]
+                    diff_summary = _compute_obs_diff(prev_dict, {**item, "cve_ids": cves})
+                    updated_versions += 1
+                else:
+                    inserted += 1
+
+                cur = conn.execute(
+                    """
+                    INSERT INTO observations(
+                        run_id, source_id, external_id, content_hash, version_num, scope,
+                        title, summary, url, published_at, observed_at,
+                        vendor_hint, product_hint, cvss_score, cvss_vector,
+                        cwes_json, cpes_json, purls_json, tags_json,
+                        structured_flags_json, diff_summary
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        run_id,
+                        sid,
+                        ext_id,
+                        chash,
+                        version_num,
+                        scope,
+                        str(item.get("title") or "")[:500],
+                        str(item.get("summary") or "")[:2000],
+                        str(item.get("url") or ""),
+                        item.get("published_at"),
+                        observed_at,
+                        item.get("vendor_hint"),
+                        item.get("product_hint"),
+                        item.get("cvss_score"),
+                        item.get("cvss_vector"),
+                        _json_dumps(item.get("cwes") or []),
+                        _json_dumps(item.get("cpes") or []),
+                        _json_dumps(item.get("purls") or []),
+                        _json_dumps(item.get("tags") or []),
+                        _json_dumps(item.get("structured_flags") or {}),
+                        diff_summary,
+                    ),
+                )
+                obs_id = int(cur.lastrowid)
+                if cves:
+                    conn.executemany(
+                        "INSERT OR IGNORE INTO observation_cves(obs_id, cve_id) VALUES (?, ?)",
+                        [(obs_id, c) for c in cves],
+                    )
+        return {"inserted": inserted, "updated_versions": updated_versions, "unchanged": unchanged}
+
+    def load_latest_observations_window(self, max_age_days: int, ref_now: datetime) -> list[dict[str, Any]]:
+        """Charge la dernière version de chaque observation active dans la fenêtre (ou modifiée récemment)."""
+        cutoff = (ref_now - timedelta(days=max_age_days)).isoformat()
+        with self.db.session() as conn:
+            rows = conn.execute(
+                """
+                SELECT o.* FROM observations o
+                INNER JOIN (
+                    SELECT source_id, external_id, MAX(version_num) AS max_ver
+                    FROM observations
+                    GROUP BY source_id, external_id
+                ) latest ON o.source_id = latest.source_id AND o.external_id = latest.external_id AND o.version_num = latest.max_ver
+                WHERE (o.published_at IS NOT NULL AND o.published_at >= ?)
+                   OR o.observed_at >= ?
+                ORDER BY o.obs_id ASC
+                """,
+                (cutoff, cutoff),
+            ).fetchall()
+            if not rows:
+                return []
+            obs_ids = [int(r["obs_id"]) for r in rows]
+            cves_by_obs: dict[int, list[str]] = {}
+            for i in range(0, len(obs_ids), 500):
+                chunk = obs_ids[i : i + 500]
+                placeholders = ",".join("?" for _ in chunk)
+                for cr in conn.execute(
+                    f"SELECT obs_id, cve_id FROM observation_cves WHERE obs_id IN ({placeholders})", chunk
+                ).fetchall():
+                    cves_by_obs.setdefault(int(cr["obs_id"]), []).append(cr["cve_id"])
+            out: list[dict[str, Any]] = []
+            for r in rows:
+                d = dict(r)
+                out.append(
+                    {
+                        "obs_id": int(d["obs_id"]),
+                        "run_id": d["run_id"],
+                        "source_id": d["source_id"],
+                        "external_id": d["external_id"],
+                        "content_hash": d["content_hash"],
+                        "version_num": int(d["version_num"]),
+                        "scope": d["scope"],
+                        "title": d["title"],
+                        "summary": d["summary"],
+                        "url": d["url"],
+                        "published_at": d.get("published_at"),
+                        "observed_at": d["observed_at"],
+                        "vendor_hint": d.get("vendor_hint"),
+                        "product_hint": d.get("product_hint"),
+                        "cvss_score": d.get("cvss_score"),
+                        "cvss_vector": d.get("cvss_vector"),
+                        "cwes": _json_loads(d.get("cwes_json"), []),
+                        "cpes": _json_loads(d.get("cpes_json"), []),
+                        "purls": _json_loads(d.get("purls_json"), []),
+                        "tags": _json_loads(d.get("tags_json"), []),
+                        "structured_flags": _json_loads(d.get("structured_flags_json"), {}),
+                        "diff_summary": d.get("diff_summary"),
+                        "cve_ids": cves_by_obs.get(int(d["obs_id"]), []),
+                    }
+                )
+            return out
+
+    def load_observations_for_cves(self, cve_ids: list[str], limit_per_cve: int = 20) -> dict[str, list[dict[str, Any]]]:
+        if not cve_ids:
+            return {}
+        out: dict[str, list[dict[str, Any]]] = {}
+        with self.db.session() as conn:
+            for i in range(0, len(cve_ids), 200):
+                chunk = cve_ids[i : i + 200]
+                ph = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"""
+                    SELECT oc.cve_id, o.*
+                    FROM observation_cves oc
+                    JOIN observations o ON o.obs_id = oc.obs_id
+                    WHERE oc.cve_id IN ({ph})
+                    ORDER BY o.observed_at DESC, o.version_num DESC
+                    """,
+                    chunk,
+                ).fetchall()
+                for r in rows:
+                    cid = r["cve_id"]
+                    bucket = out.setdefault(cid, [])
+                    if len(bucket) >= limit_per_cve:
+                        continue
+                    bucket.append(
+                        {
+                            "obs_id": int(r["obs_id"]),
+                            "source_id": r["source_id"],
+                            "external_id": r["external_id"],
+                            "version_num": int(r["version_num"]),
+                            "scope": r["scope"],
+                            "title": r["title"],
+                            "summary": (r["summary"] or "")[:400],
+                            "url": r["url"],
+                            "published_at": r["published_at"],
+                            "observed_at": r["observed_at"],
+                            "cvss_score": r["cvss_score"],
+                            "tags": _json_loads(r["tags_json"], []),
+                            "structured_flags": _json_loads(r["structured_flags_json"], {}),
+                            "diff_summary": r["diff_summary"],
+                        }
+                    )
+        return out
+
+    # ------------------------------------------------------------------
+    # Historique EPSS local
+    # ------------------------------------------------------------------
+    def upsert_epss_history(self, rows: list[tuple[str, str, float, float, str | None]]) -> int:
+        if not rows:
+            return 0
+        with self.db.session() as conn:
+            conn.executemany(
+                """
+                INSERT INTO epss_history(cve_id, score_date, epss, percentile, model_version)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(cve_id, score_date) DO UPDATE SET
+                    epss = excluded.epss,
+                    percentile = excluded.percentile,
+                    model_version = COALESCE(excluded.model_version, epss_history.model_version)
+                """,
+                rows,
+            )
+            return len(rows)
+
+    def has_epss_date(self, score_date: str, min_rows: int = 20) -> bool:
+        with self.db.session() as conn:
+            cnt = int(
+                conn.execute("SELECT COUNT(*) FROM epss_history WHERE score_date = ?", (score_date[:10],)).fetchone()[0]
+            )
+            return cnt >= min_rows
+
+    def has_epss_date_near(self, target_date: str, tolerance_days: int = 2, min_rows: int = 20) -> bool:
+        try:
+            td = date.fromisoformat(target_date[:10])
+        except ValueError:
+            return False
+        d_min = (td - timedelta(days=tolerance_days)).isoformat()
+        d_max = (td + timedelta(days=tolerance_days)).isoformat()
+        with self.db.session() as conn:
+            cnt = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM epss_history WHERE score_date BETWEEN ? AND ?",
+                    (d_min, d_max),
+                ).fetchone()[0]
+            )
+            return cnt >= min_rows
+
+    def get_latest_epss_date(self) -> str | None:
+        with self.db.session() as conn:
+            r = conn.execute("SELECT MAX(score_date) AS mx FROM epss_history").fetchone()
+            return str(r["mx"]) if r and r["mx"] else None
+
+    def load_epss_history_grouped(self, cve_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+        if not cve_ids:
+            return {}
+        out: dict[str, list[dict[str, Any]]] = {}
+        with self.db.session() as conn:
+            for i in range(0, len(cve_ids), 400):
+                chunk = cve_ids[i : i + 400]
+                ph = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"SELECT * FROM epss_history WHERE cve_id IN ({ph}) ORDER BY score_date ASC",
+                    chunk,
+                ).fetchall()
+                for r in rows:
+                    out.setdefault(r["cve_id"], []).append(dict(r))
+        return out
+
+    # ------------------------------------------------------------------
+    # Signaux v3 & purge des zombies
+    # ------------------------------------------------------------------
+    def replace_active_signals_v3(self, signals: list[dict[str, Any]], run_id: str, computed_at: str) -> int:
+        active_keys = {s["signal_key"] for s in signals}
+        with self.db.session() as conn:
+            for s in signals:
+                expl = s["exploitation"]
+                imp = s["impact"]
+                conf = s["confidence"]
+                refs = s["status_refs"]
+                prod = s["product"]
+                win = s["observation_window"]
+                prov = s["provenance"]
+                conn.execute(
+                    """
+                    INSERT INTO signals_v3(
+                        signal_key, cve_id, title, title_plain, summary,
+                        lane, priority_rank,
+                        exploitation_level, exploitation_why, exploitation_evidence_json,
+                        impact_level, impact_why,
+                        confidence_level, primary_sources_count, contradictions_json,
+                        kev_state, kev_date, certfr_state, certfr_url, nvd_state,
+                        epss_value, epss_percentile, epss_delta_7d, epss_delta_30d, epss_as_of, epss_state, epss_series_json,
+                        cvss_score, cvss_vector, patch_state, patch_version,
+                        root_vendor, root_product, root_cpe, root_purl, attribution_source, downstream_vendors_json,
+                        cwes_json, sources_json, source_count, changes_json,
+                        observation_from, observation_to, suggested_action, watchlist_match, ai_summary_json,
+                        rules_version, run_id, computed_at,
+                        first_published_at, first_seen_at, last_seen_at, is_active
+                    ) VALUES (
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1
+                    )
+                    ON CONFLICT(signal_key) DO UPDATE SET
+                        cve_id = excluded.cve_id,
+                        title = excluded.title,
+                        title_plain = excluded.title_plain,
+                        summary = excluded.summary,
+                        lane = excluded.lane,
+                        priority_rank = excluded.priority_rank,
+                        exploitation_level = excluded.exploitation_level,
+                        exploitation_why = excluded.exploitation_why,
+                        exploitation_evidence_json = excluded.exploitation_evidence_json,
+                        impact_level = excluded.impact_level,
+                        impact_why = excluded.impact_why,
+                        confidence_level = excluded.confidence_level,
+                        primary_sources_count = excluded.primary_sources_count,
+                        contradictions_json = excluded.contradictions_json,
+                        kev_state = excluded.kev_state,
+                        kev_date = excluded.kev_date,
+                        certfr_state = excluded.certfr_state,
+                        certfr_url = excluded.certfr_url,
+                        nvd_state = excluded.nvd_state,
+                        epss_value = excluded.epss_value,
+                        epss_percentile = excluded.epss_percentile,
+                        epss_delta_7d = excluded.epss_delta_7d,
+                        epss_delta_30d = excluded.epss_delta_30d,
+                        epss_as_of = excluded.epss_as_of,
+                        epss_state = excluded.epss_state,
+                        epss_series_json = excluded.epss_series_json,
+                        cvss_score = excluded.cvss_score,
+                        cvss_vector = excluded.cvss_vector,
+                        patch_state = excluded.patch_state,
+                        patch_version = excluded.patch_version,
+                        root_vendor = excluded.root_vendor,
+                        root_product = excluded.root_product,
+                        root_cpe = excluded.root_cpe,
+                        root_purl = excluded.root_purl,
+                        attribution_source = excluded.attribution_source,
+                        downstream_vendors_json = excluded.downstream_vendors_json,
+                        cwes_json = excluded.cwes_json,
+                        sources_json = excluded.sources_json,
+                        source_count = excluded.source_count,
+                        changes_json = excluded.changes_json,
+                        observation_from = excluded.observation_from,
+                        observation_to = excluded.observation_to,
+                        suggested_action = excluded.suggested_action,
+                        watchlist_match = excluded.watchlist_match,
+                        ai_summary_json = COALESCE(excluded.ai_summary_json, signals_v3.ai_summary_json),
+                        rules_version = excluded.rules_version,
+                        run_id = excluded.run_id,
+                        computed_at = excluded.computed_at,
+                        first_published_at = COALESCE(excluded.first_published_at, signals_v3.first_published_at),
+                        first_seen_at = MIN(signals_v3.first_seen_at, excluded.first_seen_at),
+                        last_seen_at = excluded.last_seen_at,
+                        is_active = 1
+                    """,
+                    (
+                        s["signal_key"],
+                        s.get("cve_id"),
+                        s["title"][:500],
+                        (s.get("title_plain") or s["title"])[:500],
+                        (s.get("summary") or "")[:2000],
+                        s["lane"],
+                        int(s.get("priority_rank") or 0),
+                        expl["level"],
+                        expl.get("why") or "",
+                        _json_dumps(expl.get("evidence_ids") or []),
+                        imp["level"],
+                        imp.get("why") or "",
+                        conf["level"],
+                        int(conf.get("primary_sources") or 0),
+                        _json_dumps(conf.get("contradictions") or []),
+                        refs["kev"]["state"],
+                        refs["kev"].get("date"),
+                        refs["certfr"]["state"],
+                        refs["certfr"].get("url"),
+                        refs["nvd"]["state"],
+                        refs["epss"].get("value"),
+                        refs["epss"].get("percentile"),
+                        refs["epss"].get("delta_7d"),
+                        refs["epss"].get("delta_30d"),
+                        refs["epss"].get("as_of"),
+                        refs["epss"].get("state") or "not_fetched",
+                        _json_dumps(refs["epss"].get("series") or []),
+                        s.get("cvss_score"),
+                        s.get("cvss_vector"),
+                        refs["patch"]["state"],
+                        refs["patch"].get("version"),
+                        prod.get("vendor"),
+                        prod.get("name"),
+                        prod.get("cpe"),
+                        prod.get("purl"),
+                        prod.get("attribution_source"),
+                        _json_dumps(prod.get("downstream_vendors") or []),
+                        _json_dumps(s.get("cwes") or []),
+                        _json_dumps(s.get("sources") or []),
+                        int(s.get("source_count") or 0),
+                        _json_dumps(s.get("changes_since_last_run") or []),
+                        win.get("from"),
+                        win.get("to"),
+                        s.get("suggested_action") or "watch",
+                        1 if s.get("watchlist_match") else 0,
+                        _json_dumps(s["ai_summary"]) if s.get("ai_summary") else None,
+                        prov["rules_version"],
+                        run_id,
+                        computed_at,
+                        s.get("first_published_at"),
+                        s.get("first_seen_at") or computed_at,
+                        s.get("last_seen_at") or computed_at,
+                    ),
+                )
+            # Fin des zombies : tout signal non recalculé sur ce run passe is_active = 0.
+            existing = [r["signal_key"] for r in conn.execute("SELECT signal_key FROM signals_v3 WHERE is_active = 1").fetchall()]
+            stale_keys = [k for k in existing if k not in active_keys]
+            for i in range(0, len(stale_keys), 400):
+                chunk = stale_keys[i : i + 400]
+                ph = ",".join("?" for _ in chunk)
+                conn.execute(f"UPDATE signals_v3 SET is_active = 0 WHERE signal_key IN ({ph})", chunk)
+        return len(signals)
+
+    def get_signal_v3(self, signal_key: str) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            r = conn.execute("SELECT * FROM signals_v3 WHERE signal_key = ?", (signal_key,)).fetchone()
+            if not r:
+                return None
+            sig = _row_to_signal_v3(r)
+            cve = sig.get("cve_id") or (signal_key if signal_key.startswith("CVE-") else None)
+            if cve:
+                sig["observations"] = self.load_observations_for_cves([cve], limit_per_cve=40).get(cve, [])
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM observations WHERE external_id = ? ORDER BY observed_at DESC, version_num DESC LIMIT 20",
+                    (signal_key,),
+                ).fetchall()
+                sig["observations"] = [
+                    {
+                        "obs_id": int(o["obs_id"]),
+                        "source_id": o["source_id"],
+                        "external_id": o["external_id"],
+                        "version_num": int(o["version_num"]),
+                        "scope": o["scope"],
+                        "title": o["title"],
+                        "summary": (o["summary"] or "")[:400],
+                        "url": o["url"],
+                        "published_at": o["published_at"],
+                        "observed_at": o["observed_at"],
+                        "cvss_score": o["cvss_score"],
+                        "tags": _json_loads(o["tags_json"], []),
+                        "structured_flags": _json_loads(o["structured_flags_json"], {}),
+                        "diff_summary": o["diff_summary"],
+                    }
+                    for o in rows
+                ]
+            triage = conn.execute("SELECT * FROM triage_decisions WHERE signal_key = ?", (signal_key,)).fetchone()
+            sig["triage"] = (
+                {
+                    "state": triage["state"],
+                    "snooze_conditions": _json_loads(triage["snooze_conditions_json"], []),
+                    "snoozed_state": _json_loads(triage["snoozed_state_json"], {}),
+                    "note": triage["note"],
+                    "updated_at": triage["updated_at"],
+                }
+                if triage
+                else {"state": "new", "snooze_conditions": [], "snoozed_state": {}, "note": "", "updated_at": None}
+            )
+            return sig
+
+    def list_signals_v3(
+        self,
+        *,
+        lane: str | None = None,
+        q: str | None = None,
+        product: str | None = None,
+        exploitation: str | None = None,
+        source: str | None = None,
+        changed_only: bool = False,
+        include_inactive: bool = False,
+        sort_by: str = "changed",
+        limit: int = 200,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        if q and q.strip():
+            raw = self.search_signals_v3_fts(q, limit=max(limit + offset, 400), include_inactive=include_inactive)
+        else:
+            clauses: list[str] = []
+            params: list[Any] = []
+            if not include_inactive:
+                clauses.append("is_active = 1")
+            if lane:
+                clauses.append("lane = ?")
+                params.append(lane)
+            if exploitation:
+                clauses.append("exploitation_level = ?")
+                params.append(exploitation)
+            if product:
+                clauses.append("(LOWER(COALESCE(root_product,'')) LIKE ? OR LOWER(COALESCE(root_vendor,'')) LIKE ?)")
+                pat = f"%{product.lower()}%"
+                params.extend([pat, pat])
+            if source:
+                clauses.append("LOWER(sources_json) LIKE ?")
+                params.append(f'%"{source.lower()}"%')
+            where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+            with self.db.session() as conn:
+                rows = conn.execute(
+                    f"SELECT * FROM signals_v3 {where} ORDER BY priority_rank DESC, last_seen_at DESC LIMIT 2000",
+                    params,
+                ).fetchall()
+            raw = [_row_to_signal_v3(r) for r in rows]
+
+        # Filtrage additionnel post-FTS5 / tri
+        out: list[dict[str, Any]] = []
+        for s in raw:
+            if lane and s["lane"] != lane:
+                continue
+            if exploitation and s["exploitation"]["level"] != exploitation:
+                continue
+            if product:
+                pl = product.lower()
+                if pl not in (s["product"]["name"] or "").lower() and pl not in (s["product"]["vendor"] or "").lower():
+                    continue
+            if source and source.lower() not in [x.lower() for x in (s.get("sources") or [])]:
+                continue
+            if changed_only and not s.get("changes_since_last_run"):
+                continue
+            out.append(s)
+
+        # Joindre les décisions de triage
+        triage_map = self.load_triage_map()
+        for s in out:
+            s["triage"] = triage_map.get(
+                s["signal_key"],
+                {"state": "new", "snooze_conditions": [], "snoozed_state": {}, "note": "", "updated_at": None},
+            )
+
+        if sort_by == "changed":
+            out.sort(
+                key=lambda s: (
+                    1 if s.get("changes_since_last_run") else 0,
+                    int(s.get("priority_rank") or 0),
+                    str(s.get("last_seen_at") or ""),
+                ),
+                reverse=True,
+            )
+        elif sort_by == "epss":
+            out.sort(
+                key=lambda s: (float(s["status_refs"]["epss"]["value"] or 0.0), int(s.get("priority_rank") or 0)),
+                reverse=True,
+            )
+        elif sort_by == "delta7":
+            out.sort(
+                key=lambda s: (float(s["status_refs"]["epss"]["delta_7d"] or -1.0), int(s.get("priority_rank") or 0)),
+                reverse=True,
+            )
+        else:
+            out.sort(
+                key=lambda s: (int(s.get("priority_rank") or 0), str(s.get("last_seen_at") or "")),
+                reverse=True,
+            )
+        return out[offset : offset + limit]
+
+    def search_signals_v3_fts(
+        self, raw_query: str, limit: int = 100, *, include_inactive: bool = False
+    ) -> list[dict[str, Any]]:
+        match_expr = sanitize_fts5_query(raw_query)
+        if not match_expr:
+            return []
+        active_clause = "" if include_inactive else "AND s.is_active = 1"
+        with self.db.session() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT s.*, bm25(signals_v3_fts, 0.0, 10.0, 6.0, 6.0, 2.0, 5.0, 5.0, 3.0, 3.0, 1.5) AS rank,
+                       snippet(signals_v3_fts, 2, ?, ?, '…', 18) AS raw_snippet
+                FROM signals_v3_fts
+                JOIN signals_v3 s ON s.signal_key = signals_v3_fts.signal_key
+                WHERE signals_v3_fts MATCH ? {active_clause}
+                ORDER BY rank ASC, s.priority_rank DESC
+                LIMIT ?
+                """,
+                (_MARK_START, _MARK_END, match_expr, limit),
+            ).fetchall()
+            out: list[dict[str, Any]] = []
+            for r in rows:
+                sig = _row_to_signal_v3(r)
+                sig["search_rank"] = round(float(r["rank"]), 4)
+                sig["search_snippet"] = safe_fts_snippet(r["raw_snippet"])
+                out.append(sig)
+            return out
+
+    # ------------------------------------------------------------------
+    # Décisions de triage (vérité terrain)
+    # ------------------------------------------------------------------
+    def load_triage_map(self) -> dict[str, dict[str, Any]]:
+        with self.db.session() as conn:
+            rows = conn.execute("SELECT * FROM triage_decisions").fetchall()
+            return {
+                r["signal_key"]: {
+                    "state": r["state"],
+                    "snooze_conditions": _json_loads(r["snooze_conditions_json"], []),
+                    "snoozed_state": _json_loads(r["snoozed_state_json"], {}),
+                    "note": r["note"],
+                    "updated_at": r["updated_at"],
+                }
+                for r in rows
+            }
+
+    def upsert_triage(
+        self,
+        signal_key: str,
+        state: str,
+        snooze_conditions: list[str] | None = None,
+        snoozed_state: dict[str, Any] | None = None,
+        note: str = "",
+    ) -> dict[str, Any]:
+        now = utc_now_iso()
+        conds = snooze_conditions or []
+        snap = snoozed_state or {}
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO triage_decisions(signal_key, state, snooze_conditions_json, snoozed_state_json, note, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(signal_key) DO UPDATE SET
+                    state = excluded.state,
+                    snooze_conditions_json = excluded.snooze_conditions_json,
+                    snoozed_state_json = excluded.snoozed_state_json,
+                    note = excluded.note,
+                    updated_at = excluded.updated_at
+                """,
+                (signal_key, state, _json_dumps(conds), _json_dumps(snap), note[:500], now),
+            )
+        return {
+            "signal_key": signal_key,
+            "state": state,
+            "snooze_conditions": conds,
+            "snoozed_state": snap,
+            "note": note[:500],
+            "updated_at": now,
+        }
+
+    # ------------------------------------------------------------------
+    # Snapshots v3 & manifests reproductibles
+    # ------------------------------------------------------------------
+    def get_previous_snapshot_map_v3(self, current_run_id: str) -> tuple[str | None, dict[str, dict[str, Any]]]:
+        with self.db.session() as conn:
+            r = conn.execute(
+                """
+                SELECT run_id FROM signal_snapshots_v3
+                WHERE run_id != ?
+                ORDER BY id DESC LIMIT 1
+                """,
+                (current_run_id,),
+            ).fetchone()
+            if not r:
+                return None, {}
+            prev_run = str(r["run_id"])
+            rows = conn.execute(
+                "SELECT * FROM signal_snapshots_v3 WHERE run_id = ?", (prev_run,)
+            ).fetchall()
+            return prev_run, {row["signal_key"]: dict(row) for row in rows}
+
+    def record_snapshots_v3(
+        self,
+        run_id: str,
+        signals: list[dict[str, Any]],
+        rules_version: str,
+        captured_at: str,
+        retention_days: int = 120,
+    ) -> None:
+        snap_date = captured_at[:10]
+        cutoff = (datetime.fromisoformat(captured_at.replace("Z", "+00:00")) - timedelta(days=retention_days)).strftime("%Y-%m-%d")
+        with self.db.session() as conn:
+            conn.executemany(
+                """
+                INSERT INTO signal_snapshots_v3(
+                    run_id, snapshot_date, signal_key, lane, priority_rank,
+                    exploitation_level, impact_level, kev_state, epss_value,
+                    has_verified_poc, primary_sources_count, rules_version, captured_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        run_id,
+                        snap_date,
+                        s["signal_key"],
+                        s["lane"],
+                        int(s.get("priority_rank") or 0),
+                        s["exploitation"]["level"],
+                        s["impact"]["level"],
+                        s["status_refs"]["kev"]["state"],
+                        s["status_refs"]["epss"].get("value"),
+                        1 if s.get("_has_verified_poc") else 0,
+                        int(s["confidence"]["primary_sources"] or 0),
+                        rules_version,
+                        captured_at,
+                    )
+                    for s in signals
+                ],
+            )
+            conn.execute("DELETE FROM signal_snapshots_v3 WHERE snapshot_date < ?", (cutoff,))
+
+    def record_run_manifest(
+        self,
+        run_id: str,
+        run_clock: str,
+        rules_version: str,
+        rules_hash: str,
+        sources_manifest: dict[str, Any],
+        summary: dict[str, Any],
+    ) -> None:
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO run_manifests(
+                    run_id, run_clock, rules_version, rules_hash,
+                    sources_manifest_json, summary_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run_id,
+                    run_clock,
+                    rules_version,
+                    rules_hash,
+                    _json_dumps(sources_manifest),
+                    _json_dumps(summary),
+                    run_clock,
+                ),
+            )
+
+    def get_run_manifest(self, run_id: str) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            r = conn.execute("SELECT * FROM run_manifests WHERE run_id = ?", (run_id,)).fetchone()
+            if not r:
+                return None
+            return {
+                "run_id": r["run_id"],
+                "run_clock": r["run_clock"],
+                "rules_version": r["rules_version"],
+                "rules_hash": r["rules_hash"],
+                "sources_manifest": _json_loads(r["sources_manifest_json"], {}),
+                "summary": _json_loads(r["summary_json"], {}),
+                "created_at": r["created_at"],
+            }
+
+    def list_run_manifests(self, limit: int = 10) -> list[dict[str, Any]]:
+        with self.db.session() as conn:
+            rows = conn.execute("SELECT * FROM run_manifests ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+            return [
+                {
+                    "run_id": r["run_id"],
+                    "run_clock": r["run_clock"],
+                    "rules_version": r["rules_version"],
+                    "rules_hash": r["rules_hash"],
+                    "summary": _json_loads(r["summary_json"], {}),
+                    "created_at": r["created_at"],
+                }
+                for r in rows
+            ]
+
+    # ------------------------------------------------------------------
+    # Santé des sources (avec moyenne 7j & erreurs de parsing)
+    # ------------------------------------------------------------------
+    def get_source_avg_items_7d(self, source_id: str, ref_now: datetime) -> float | None:
+        cutoff = (ref_now - timedelta(days=7)).isoformat()
+        with self.db.session() as conn:
+            r = conn.execute(
+                """
+                SELECT AVG(items_fetched) AS avg_items, COUNT(*) AS n
+                FROM source_health_runs
+                WHERE source_id = ? AND finished_at >= ? AND status IN ('ok', 'degraded')
+                """,
+                (source_id, cutoff),
+            ).fetchone()
+            if not r or int(r["n"] or 0) < 2 or r["avg_items"] is None:
+                return None
+            return round(float(r["avg_items"]), 2)
+
+    def record_source_health(self, run_id: str, rows: list[dict[str, Any]]) -> None:
+        if not rows:
+            return
+        with self.db.session() as conn:
+            conn.executemany(
+                """
+                INSERT OR REPLACE INTO source_health_runs(
+                    run_id, source_id, status, http_status, cached_304, rate_limited,
+                    items_fetched, parse_errors, avg_items_7d, payload_hash,
+                    duration_ms, error, started_at, finished_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        run_id,
+                        r["source_id"],
+                        r["status"],
+                        r.get("http_status"),
+                        1 if r.get("cached_304") else 0,
+                        1 if r.get("rate_limited") else 0,
+                        int(r.get("items_fetched") or 0),
+                        int(r.get("parse_errors") or 0),
+                        r.get("avg_items_7d"),
+                        r.get("payload_hash"),
+                        int(r.get("duration_ms") or 0),
+                        (r.get("error") or None),
+                        r["started_at"],
+                        r["finished_at"],
+                    )
+                    for r in rows
+                ],
+            )
+
+    def get_latest_source_health(self) -> dict[str, dict[str, Any]]:
+        with self.db.session() as conn:
+            rows = conn.execute(
+                """
+                SELECT h.* FROM source_health_runs h
+                INNER JOIN (
+                    SELECT source_id, MAX(finished_at) AS max_fin
+                    FROM source_health_runs GROUP BY source_id
+                ) latest ON h.source_id = latest.source_id AND h.finished_at = latest.max_fin
+                """
+            ).fetchall()
+            return {r["source_id"]: dict(r) for r in rows}
+
+    def get_last_success_map(self) -> dict[str, str]:
+        with self.db.session() as conn:
+            rows = conn.execute(
+                """
+                SELECT source_id, MAX(finished_at) AS last_ok
+                FROM source_health_runs
+                WHERE status IN ('ok', 'degraded')
+                GROUP BY source_id
+                """
+            ).fetchall()
+            return {r["source_id"]: str(r["last_ok"]) for r in rows if r["last_ok"]}
+
+    # ------------------------------------------------------------------
+    # Résumés IA isolés (cache par input_hash)
+    # ------------------------------------------------------------------
+    def get_ai_summary(self, signal_key: str, input_hash: str) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            r = conn.execute(
+                "SELECT * FROM signal_ai_summaries WHERE signal_key = ? AND input_hash = ?",
+                (signal_key, input_hash),
+            ).fetchone()
+            return dict(r) if r else None
+
+    def upsert_ai_summary(self, row: dict[str, Any]) -> None:
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO signal_ai_summaries(
+                    signal_key, input_hash, provider, model,
+                    title_plain_fr, summary_fr, why_now_fr, generated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    row["signal_key"],
+                    row["input_hash"],
+                    row["provider"],
+                    row["model"],
+                    row["title_plain_fr"],
+                    row["summary_fr"],
+                    row["why_now_fr"],
+                    row["generated_at"],
+                ),
+            )

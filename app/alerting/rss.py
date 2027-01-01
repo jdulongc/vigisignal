@@ -1,4 +1,4 @@
-"""Générateur de flux RSS 2.0 des signaux imminents (et émergents optionnels)."""
+"""Générateur de flux RSS 2.0 VigiSignal v3 (file Signal précoce + Confirmé exploité optionnel)."""
 
 from __future__ import annotations
 
@@ -24,42 +24,52 @@ def _rfc822(raw: str | None) -> str:
 def build_rss_feed(
     signals: list[dict[str, Any]],
     *,
-    title: str = "VigiSignal — Signaux imminents",
-    link: str = "https://vigisignal.local/",
-    description: str = "Flux RSS des vulnérabilités à fort score de signal faible (pré-KEV / pré-CERT-FR).",
-    min_level: str = "Imminent",
+    title: str = "VigiSignal v3 — Signaux précoces",
+    link: str = "https://jdulongc.github.io/vigisignal/",
+    description: str = "Flux RSS des signaux précoces (pré-KEV) et exploitations confirmées détectés par VigiSignal v3.",
+    include_confirmed: bool = False,
 ) -> str:
-    allowed = {"Imminent"} if min_level == "Imminent" else {"Imminent", "Émergent"}
-    filtered = [s for s in signals if s.get("level") in allowed][:50]
+    allowed = {"early_signal", "confirmed_exploited"} if include_confirmed else {"early_signal"}
+    filtered = [s for s in signals if s.get("lane") in allowed][:50]
 
     items_xml: list[str] = []
     for s in filtered:
         key = escape(str(s["signal_key"]))
-        item_title = escape(f"[{s['level']} · {s['score']}/100] {s['title']}")
-        root = f"{s.get('root_vendor') or ''} / {s.get('root_product') or ''}".strip(" /")
-        down = ", ".join(s.get("downstream_vendors") or [])
-        reasons = "; ".join((s.get("score_breakdown") or {}).get("reasons") or [])
+        lane_fr = "Confirmé exploité" if s.get("lane") == "confirmed_exploited" else "Signal précoce"
+        title_txt = s.get("title_plain") or s.get("title") or s["signal_key"]
+        item_title = escape(f"[{lane_fr}] {s['signal_key']} — {title_txt}")
+        prod = s.get("product") or {}
+        expl = s.get("exploitation") or {}
+        imp = s.get("impact") or {}
+        refs = s.get("status_refs") or {}
+        epss = refs.get("epss") or {}
+        epss_txt = (
+            f"{epss['value'] * 100:.1f} %"
+            + (f" (Δ7j {epss['delta_7d'] * 100:+.1f} pts)" if epss.get("delta_7d") is not None else "")
+            if epss.get("value") is not None
+            else "non récupéré"
+        )
         desc_parts = [
-            f"Composant racine : {root or 'Inconnu'}",
-            f"Éditeurs aval : {down}" if down else "",
-            f"CVSS : {s.get('cvss_score') or 'n/a'} | EPSS : {round((s.get('epss_score') or 0)*100, 2)}% (Δ7j: {round((s.get('epss_delta_7d') or 0)*100, 2):+.2f} pts)",
-            f"Pré-KEV : {'Oui' if s.get('is_pre_kev') else 'Non'} | Pré-CERT-FR : {'Oui' if s.get('is_pre_certfr') else 'Non'}",
-            f"Justification : {reasons}" if reasons else "",
+            f"Produit : {prod.get('vendor') or 'Inconnu'} / {prod.get('name') or 'Non identifié'}",
+            f"Exploitation : {expl.get('level')} — {expl.get('why')}",
+            f"Impact : {imp.get('level')} — {imp.get('why')}",
+            f"KEV : {(refs.get('kev') or {}).get('state', 'unknown')} | EPSS : {epss_txt}",
             str(s.get("summary") or "")[:400],
         ]
         desc = escape("\n".join(p for p in desc_parts if p))
+        cve = s.get("cve_id")
         item_link = escape(
-            f"https://nvd.nist.gov/vuln/detail/{s['cve_id']}"
-            if s.get("cve_id")
-            else f"{link.rstrip('/')}/?signal={key}"
+            f"https://nvd.nist.gov/vuln/detail/{str(cve).upper()}"
+            if cve and str(cve).upper().startswith("CVE-")
+            else f"{link.rstrip('/')}/#/signal/{key}"
         )
         items_xml.append(
             f"""    <item>
       <title>{item_title}</title>
       <link>{item_link}</link>
-      <guid isPermaLink="false">vigisignal:{key}:{s['level']}</guid>
+      <guid isPermaLink="false">vigisignal:{key}:{s.get('lane')}</guid>
       <pubDate>{_rfc822(s.get('last_seen_at') or s.get('first_published_at'))}</pubDate>
-      <category>{escape(str(s['level']))}</category>
+      <category>{escape(lane_fr)}</category>
       <description>{desc}</description>
     </item>"""
         )

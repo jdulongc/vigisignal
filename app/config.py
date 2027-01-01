@@ -1,4 +1,4 @@
-"""Configuration centralisée de VigiSignal v2."""
+"""Configuration centralisée de VigiSignal v3."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 @dataclass
 class Settings:
-    """Paramètres globaux résolus depuis les variables d'environnement."""
+    """Paramètres globaux résolus exclusivement depuis les variables d'environnement."""
 
     base_dir: Path = BASE_DIR
     db_path: Path = field(
@@ -26,20 +26,54 @@ class Settings:
     user_agent: str = field(
         default_factory=lambda: os.environ.get(
             "VIGISIGNAL_USER_AGENT",
-            "VigiSignal/2.0 (+https://github.com/vigisignal/vigisignal; veille-vuln)",
+            "VigiSignal/3.0 (+https://github.com/jdulongc/vigisignal; veille-vuln)",
         )
     )
+    api_token: str | None = field(default_factory=lambda: os.environ.get("VIGISIGNAL_API_TOKEN") or None)
     nvd_api_key: str | None = field(default_factory=lambda: os.environ.get("NVD_API_KEY") or None)
     github_token: str | None = field(default_factory=lambda: os.environ.get("GITHUB_TOKEN") or None)
+
+    # EPSS CSV quotidien complet
+    epss_bulk_url: str = field(
+        default_factory=lambda: os.environ.get(
+            "VIGISIGNAL_EPSS_BULK_URL",
+            "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz",
+        )
+    )
+    epss_history_base_url: str = field(
+        default_factory=lambda: os.environ.get(
+            "VIGISIGNAL_EPSS_HISTORY_BASE_URL",
+            "https://epss.empiricalsecurity.com",
+        )
+    )
+
+    # LLM gratuit optionnel, strictement isolé du scoring
+    llm_disabled: bool = field(
+        default_factory=lambda: os.environ.get("VIGISIGNAL_LLM_DISABLED", "").lower() in ("1", "true", "yes")
+    )
+    gemini_api_key: str | None = field(default_factory=lambda: os.environ.get("GEMINI_API_KEY") or None)
+    groq_api_key: str | None = field(default_factory=lambda: os.environ.get("GROQ_API_KEY") or None)
+    enable_gh_models: bool = field(
+        default_factory=lambda: os.environ.get("VIGISIGNAL_ENABLE_GH_MODELS", "").lower() in ("1", "true", "yes")
+    )
+    llm_max_signals: int = 15
+
+    # Concurrence & résilience
     global_concurrency: int = 16
     default_domain_concurrency: int = 4
     default_timeout: float = 15.0
     max_retries: int = 3
+    retry_sleep_cap_seconds: float = 12.0
     circuit_breaker_threshold: int = 3
     circuit_breaker_cooldown_seconds: int = 900
-    snapshot_retention_days: int = 90
-    enrich_max_cves: int = 60
-    certfr_enrich_top: int = 12
+    snapshot_retention_days: int = 120
+    active_window_days: int = 45
+    enrich_max_cves: int = 80
+    certfr_enrich_top: int = 15
+    nvd_max_pages: int = 3
+    reference_stale_hours: int = 24
+    collect_cooldown_seconds: int = 60
+
     chrome_bin: str = field(
         default_factory=lambda: os.environ.get("CHROME_BIN", "/usr/bin/google-chrome")
     )
@@ -47,7 +81,6 @@ class Settings:
     teams_webhook: str | None = field(default_factory=lambda: os.environ.get("VIGISIGNAL_TEAMS_WEBHOOK") or None)
     discord_webhook: str | None = field(default_factory=lambda: os.environ.get("VIGISIGNAL_DISCORD_WEBHOOK") or None)
     generic_webhook: str | None = field(default_factory=lambda: os.environ.get("VIGISIGNAL_GENERIC_WEBHOOK") or None)
-    alert_cooldown_hours: int = 24
     base_url: str = field(default_factory=lambda: os.environ.get("VIGISIGNAL_BASE_URL", ""))
 
 

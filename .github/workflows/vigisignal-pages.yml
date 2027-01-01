@@ -1,4 +1,4 @@
-name: VigiSignal v2 — Collecte & GitHub Pages
+name: VigiSignal v3 — Collecte & GitHub Pages
 
 on:
   schedule:
@@ -7,13 +7,14 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
+  models: read
 
 concurrency:
   group: "vigisignal-pages"
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   collect-and-publish:
@@ -31,30 +32,60 @@ jobs:
       - name: Installer les dépendances
         run: pip install -r requirements.txt
 
-      - name: Restaurer l'historique SQLite (snapshots, cache ETag, déduplication alertes)
-        uses: actions/cache@v4
-        with:
-          path: data/vigisignal.db*
-          key: vigisignal-db-${{ github.run_id }}
-          restore-keys: |
-            vigisignal-db-
+      - name: Restaurer la base SQLite durable depuis la release db-state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p data
+          if gh release download db-state -p vigisignal.db.gz -D /tmp --clobber 2>/dev/null; then
+            gunzip -f /tmp/vigisignal.db.gz
+            mv /tmp/vigisignal.db data/vigisignal.db
+            echo "Base restaurée depuis la release db-state."
+          else
+            echo "Première exécution : nouvelle base SQLite initialisée."
+          fi
 
-      - name: Lancer la collecte asynchrone multi-sources
+      - name: Lancer le pipeline asynchrone VigiSignal v3
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          VIGISIGNAL_ENABLE_GH_MODELS: "0"
         run: python3 -m app.cli collect
 
-      - name: Diffuser les alertes webhooks dédupliquées (optionnel)
+      - name: Diffuser les alertes webhooks sur transition d'état (optionnel)
         env:
           VIGISIGNAL_SLACK_WEBHOOK: ${{ secrets.VIGISIGNAL_SLACK_WEBHOOK }}
           VIGISIGNAL_TEAMS_WEBHOOK: ${{ secrets.VIGISIGNAL_TEAMS_WEBHOOK }}
           VIGISIGNAL_DISCORD_WEBHOOK: ${{ secrets.VIGISIGNAL_DISCORD_WEBHOOK }}
           VIGISIGNAL_GENERIC_WEBHOOK: ${{ secrets.VIGISIGNAL_GENERIC_WEBHOOK }}
-        run: python3 -m app.cli alert --min-score 58
+        run: python3 -m app.cli alert
 
-      - name: Générer les artefacts autonomes (HTML offline, Markdown, PDF, RSS)
+      - name: Générer les artefacts autonomes v3 (HTML offline, Markdown, PDF, RSS)
         run: python3 -m app.cli export-static --output dist/
+
+      - name: Sauvegarder la base SQLite durable dans la release db-state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f data/vigisignal.db ]; then
+            python3 -c '
+          import sqlite3, gzip, shutil
+          src = sqlite3.connect("data/vigisignal.db")
+          dst = sqlite3.connect("/tmp/vigisignal_snap.db")
+          src.backup(dst)
+          dst.close()
+          src.close()
+          with open("/tmp/vigisignal_snap.db", "rb") as f_in, gzip.open("/tmp/vigisignal.db.gz", "wb") as f_out:
+              shutil.copyfileobj(f_in, f_out)
+          '
+            if gh release view db-state >/dev/null 2>&1; then
+              gh release upload db-state /tmp/vigisignal.db.gz --clobber
+            else
+              gh release create db-state /tmp/vigisignal.db.gz --title "VigiSignal DB State (auto)" --notes "Stockage durable automatique de la base SQLite (snapshots, observations, historique EPSS, déduplication alertes)." --prerelease
+            fi
+          fi
 
       - name: Préparer l'artefact GitHub Pages
         uses: actions/upload-pages-artifact@v3

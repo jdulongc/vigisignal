@@ -1,4 +1,4 @@
-"""Export PDF de la note exécutive via Google Chrome headless."""
+"""Export PDF VigiSignal v3 via Google Chrome headless."""
 
 from __future__ import annotations
 
@@ -10,6 +10,9 @@ from pathlib import Path
 from typing import Any
 
 _CVE_RE = re.compile(r"\b(CVE-\d{4}-\d{4,})\b", re.IGNORECASE)
+
+_EXPL_FR = {"confirmed": "Confirmée", "likely": "Probable", "poc": "PoC", "none": "Aucune", "unknown": "Inconnue"}
+_IMP_FR = {"critical": "Critique", "high": "Élevé", "medium": "Moyen", "low": "Faible", "unknown": "Inconnu"}
 
 
 def _linkify_cves_html(text: str) -> str:
@@ -23,173 +26,122 @@ def _linkify_cves_html(text: str) -> str:
     )
 
 
-def _build_printable_html(brief: dict[str, Any]) -> str:
-    ov = brief["overview"]
-    ds = brief.get("delta_summary") or {}
-    lts = brief.get("lead_times_summary") or {}
+def _build_printable_html(signals: list[dict[str, Any]], health: dict[str, Any]) -> str:
+    early = [s for s in signals if s.get("lane") == "early_signal"]
+    confirmed = [s for s in signals if s.get("lane") == "confirmed_exploited"]
+    context_cnt = sum(1 for s in signals if s.get("lane") == "context")
+    ss = health.get("sources_summary") or {}
 
-    def _rows(sigs: list[dict[str, Any]], max_n: int = 10) -> str:
+    def _rows(sigs: list[dict[str, Any]], max_n: int = 20) -> str:
         if not sigs:
-            return '<tr><td colspan="5" class="muted">Aucun signal dans cette section.</td></tr>'
+            return '<tr><td colspan="5" class="muted">Aucun signal dans cette file.</td></tr>'
         parts: list[str] = []
         for s in sigs[:max_n]:
-            lvl = s["level"]
-            badge_cls = {
-                "Imminent": "badge-imm",
-                "Émergent": "badge-em",
-                "Surveillance": "badge-su",
-            }.get(lvl, "badge-fa")
-            root = html.escape(f"{s.get('root_vendor') or '—'} / {s.get('root_product') or '—'}")
-            down = html.escape(", ".join(s.get("downstream_vendors") or []) or "—")
-            epss = f"{(s['epss_score']*100):.1f}%" if s.get("epss_score") is not None else "n/a"
-            d7 = f" ({s['epss_delta_7d']*100:+.1f})" if s.get("epss_delta_7d") is not None else ""
-            reasons = _linkify_cves_html("; ".join(((s.get("score_breakdown") or {}).get("reasons") or [])[:3]))
-            key_html = _linkify_cves_html(s["signal_key"])
-            cve_raw = str(s.get("cve_id") or "")
-            if cve_raw and _CVE_RE.fullmatch(cve_raw) and not _CVE_RE.fullmatch(str(s["signal_key"])):
-                key_html += f' ({_linkify_cves_html(cve_raw)})'
+            prod = s.get("product") or {}
+            expl = s.get("exploitation") or {}
+            imp = s.get("impact") or {}
+            refs = s.get("status_refs") or {}
+            ep = refs.get("epss") or {}
+            kev_s = (refs.get("kev") or {}).get("state", "unknown")
+            epss_txt = (
+                f"{ep['value'] * 100:.1f}%"
+                + (f" ({ep['delta_7d'] * 100:+.1f})" if ep.get("delta_7d") is not None else "")
+                if ep.get("value") is not None
+                else "non récupéré"
+            )
+            e_cls = {"confirmed": "b-red", "likely": "b-amb", "poc": "b-blu"}.get(expl.get("level"), "b-gry")
             parts.append(
                 f"""<tr>
-                    <td><strong>{key_html}</strong><br><span class="muted">{_linkify_cves_html(s['title'][:85])}</span></td>
-                    <td><span class="badge {badge_cls}">{html.escape(lvl)} {s['score']}</span></td>
-                    <td>{root}<br><span class="muted">Aval : {down}</span></td>
-                    <td>CVSS {s.get('cvss_score') or 'n/a'}<br>EPSS {epss}{d7}</td>
-                    <td class="small">{reasons or '—'}</td>
+                    <td><strong>{_linkify_cves_html(s['signal_key'])}</strong><br><span class="muted">{_linkify_cves_html((s.get('title_plain') or s['title'])[:95])}</span></td>
+                    <td>{html.escape(prod.get('vendor') or '—')} / <strong>{html.escape(prod.get('name') or '—')}</strong></td>
+                    <td><span class="badge {e_cls}">{html.escape(_EXPL_FR.get(expl.get('level'), '—'))}</span><br><span class="muted">{html.escape((expl.get('why') or '')[:70])}</span></td>
+                    <td><strong>{html.escape(_IMP_FR.get(imp.get('level'), '—'))}</strong><br><span class="muted">{html.escape((imp.get('why') or '')[:60])}</span></td>
+                    <td class="small">KEV : <strong>{html.escape(kev_s)}</strong><br>EPSS : {html.escape(epss_txt)}</td>
                 </tr>"""
             )
         return "\n".join(parts)
 
-    posture_cls = {
-        "Critique": "posture-crit",
-        "Élevée": "posture-high",
-        "Modérée": "posture-mod",
-    }.get(brief["posture"], "posture-low")
-
-    pa = brief.get("posture_analysis") or {}
-    drivers_html = "".join(
-        f"""<div class="drv"><div class="drv-t">{html.escape(d['title'])}</div><div class="drv-h">{html.escape(d['headline'])}</div>"""
-        + "".join(f'<div class="drv-m"><span>{html.escape(m["label"])}</span><strong>{_linkify_cves_html(m["value"])}</strong></div>' for m in (d.get("metrics") or [])[:4])
-        + "</div>"
-        for d in (pa.get("risk_drivers") or [])
-    )
-    recs_html = "".join(
-        f'<li><strong>[{html.escape(r["priority"])}]</strong> {_linkify_cves_html(r["action"])}</li>'
-        for r in (pa.get("recommendations") or [])
-    )
+    banners_html = ""
+    if health.get("banners"):
+        banners_html = '<div class="banner">' + "<br>".join(html.escape(b["message"]) for b in health["banners"]) + "</div>"
 
     return f"""<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>VigiSignal v2 — Note de synthèse exécutive</title>
+<title>VigiSignal v3 — Synthèse de veille</title>
 <style>
-  @page {{ size: A4; margin: 14mm; }}
-  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; font-size: 11px; line-height: 1.4; }}
+  @page {{ size: A4; margin: 13mm; }}
+  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; font-size: 10.5px; line-height: 1.4; }}
   a.cve-link {{ color: #1d4ed8; text-decoration: none; }}
-  .header {{ display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 12px; gap: 12px; }}
-  h1 {{ margin: 0; font-size: 19px; letter-spacing: -0.02em; }}
-  .subtitle {{ color: #475569; margin-top: 3px; font-size: 10.5px; }}
-  .posture {{ padding: 6px 12px; border-radius: 6px; font-weight: 700; font-size: 11.5px; color: #fff; white-space: nowrap; text-align: right; }}
-  .posture-crit {{ background: #be123c; }}
-  .posture-high {{ background: #c2410c; }}
-  .posture-mod {{ background: #a16207; }}
-  .posture-low {{ background: #15803d; }}
-  .narrative {{ background: #f1f5f9; border-left: 3px solid #2563eb; padding: 8px 10px; margin-bottom: 12px; font-size: 10.5px; color: #1e293b; }}
-  .drvs {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }}
-  .drv {{ border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 9px; background: #f8fafc; }}
-  .drv-t {{ font-size: 9px; text-transform: uppercase; color: #64748b; font-weight: 700; }}
-  .drv-h {{ font-size: 11.5px; font-weight: 700; margin: 2px 0 4px; color: #0f172a; }}
-  .drv-m {{ display: flex; justify-content: space-between; font-size: 9.5px; border-top: 1px dashed #e2e8f0; padding: 2px 0; }}
-  .recs {{ margin: 0 0 12px; padding-left: 16px; font-size: 10px; }}
-  .recs li {{ margin-bottom: 2px; }}
-  .kpis {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }}
-  .kpi {{ border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 9px; background: #f8fafc; }}
-  .kpi .lbl {{ font-size: 8.5px; text-transform: uppercase; color: #64748b; font-weight: 600; }}
-  .kpi .val {{ font-size: 16px; font-weight: 700; margin-top: 2px; color: #0f172a; }}
-  h2 {{ font-size: 12.5px; margin: 12px 0 6px; border-left: 3px solid #2563eb; padding-left: 8px; }}
+  .header {{ display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 10px; }}
+  h1 {{ margin: 0; font-size: 18px; }}
+  .sub {{ color: #475569; font-size: 9.5px; }}
+  .banner {{ background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; padding: 6px 9px; border-radius: 5px; margin-bottom: 10px; font-size: 9.5px; }}
+  .kpis {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }}
+  .kpi {{ border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; background: #f8fafc; }}
+  .kpi .lbl {{ font-size: 8px; text-transform: uppercase; color: #64748b; font-weight: 700; }}
+  .kpi .val {{ font-size: 16px; font-weight: 800; }}
+  h2 {{ font-size: 12px; margin: 12px 0 6px; border-left: 3px solid #2563eb; padding-left: 7px; }}
   table {{ width: 100%; border-collapse: collapse; margin-bottom: 10px; }}
   th, td {{ border: 1px solid #e2e8f0; padding: 5px 6px; text-align: left; vertical-align: top; }}
-  th {{ background: #f1f5f9; font-size: 9px; text-transform: uppercase; color: #334155; }}
-  .muted {{ color: #64748b; font-size: 9px; }}
+  th {{ background: #f1f5f9; font-size: 8.5px; text-transform: uppercase; color: #334155; }}
+  .muted {{ color: #64748b; font-size: 8.5px; }}
   .small {{ font-size: 9px; }}
-  .badge {{ display: inline-block; padding: 2px 6px; border-radius: 4px; font-weight: 700; font-size: 9px; color: #fff; }}
-  .badge-imm {{ background: #be123c; }}
-  .badge-em {{ background: #d97706; }}
-  .badge-su {{ background: #2563eb; }}
-  .badge-fa {{ background: #64748b; }}
-  footer {{ margin-top: 14px; border-top: 1px solid #cbd5e1; padding-top: 6px; color: #64748b; font-size: 9px; }}
+  .badge {{ display: inline-block; padding: 1px 6px; border-radius: 4px; font-weight: 700; font-size: 8.5px; color: #fff; }}
+  .b-red {{ background: #be123c; }} .b-amb {{ background: #d97706; }} .b-blu {{ background: #2563eb; }} .b-gry {{ background: #64748b; }}
+  footer {{ margin-top: 12px; border-top: 1px solid #cbd5e1; padding-top: 5px; color: #64748b; font-size: 8.5px; }}
 </style>
 </head>
 <body>
   <div class="header">
     <div>
-      <h1>VigiSignal v2 — Synthèse exécutive des menaces</h1>
-      <div class="subtitle">Veille prédictive des signaux faibles pré-KEV &amp; pré-CERT-FR · Générée le {html.escape(brief['generated_at'])}</div>
-      <div class="subtitle">{html.escape(brief['posture_detail'])}</div>
+      <h1>VigiSignal v3 — Veille globale des signaux faibles</h1>
+      <div class="sub">Générée le {html.escape(health.get('generated_at', ''))} · Règles {html.escape(health.get('rules_version', ''))} · KEV complet : {health.get('kev_catalog_size', 0)} CVE</div>
     </div>
-    <div class="posture {posture_cls}">Posture : {html.escape(brief['posture'])}<br><span style="font-size:10px;font-weight:500">Tension {pa.get('tension_index', 'n/a')}/100 · {html.escape(pa.get('trend', 'Stable'))}</span></div>
+    <div class="sub" style="text-align:right">Sources OK : <strong>{ss.get('ok', 0)}/{ss.get('enabled', 0)}</strong><br>EPSS : {html.escape(health.get('latest_epss_date') or 'non récupéré')}</div>
   </div>
-  {f'<div class="narrative">{_linkify_cves_html(pa["executive_narrative"])}</div>' if pa.get("executive_narrative") else ''}
+  {banners_html}
   <div class="kpis">
-    <div class="kpi"><div class="lbl">Signaux suivis</div><div class="val">{ov['total_signals']}</div></div>
-    <div class="kpi"><div class="lbl">Imminents (≥58)</div><div class="val">{ov['levels'].get('Imminent', 0)}</div></div>
-    <div class="kpi"><div class="lbl">Pré-KEV prioritaires</div><div class="val">{ov['pre_kev_priority']}</div></div>
-    <div class="kpi"><div class="lbl">Santé des sources</div><div class="val">{ov['sources_ok']}/{ov['sources_enabled']}</div></div>
-    <div class="kpi"><div class="lbl">Émergents (40–57)</div><div class="val">{ov['levels'].get('Émergent', 0)}</div></div>
-    <div class="kpi"><div class="lbl">Activité 24 h / 72 h</div><div class="val">{pa.get('activity_24h_count', 0)} / {pa.get('activity_72h_count', 0)}</div></div>
-    <div class="kpi"><div class="lbl">Delta (+nouv / prom.)</div><div class="val">+{ds.get('new_count', 0)} / {ds.get('promoted_count', 0)}</div></div>
-    <div class="kpi"><div class="lbl">Avance méd. pré-CERT-FR</div><div class="val">{lts.get('median_lead_before_certfr_hours') or 'n/a'} h</div></div>
+    <div class="kpi"><div class="lbl">Signal précoce</div><div class="val">{len(early)}</div></div>
+    <div class="kpi"><div class="lbl">Confirmé exploité</div><div class="val">{len(confirmed)}</div></div>
+    <div class="kpi"><div class="lbl">Contexte (filtré)</div><div class="val">{context_cnt}</div></div>
+    <div class="kpi"><div class="lbl">KEV complet</div><div class="val">{health.get('kev_catalog_size', 0)}</div></div>
   </div>
-  {f'<h2>Diagnostic de posture</h2><div class="drvs">{drivers_html}</div>' if drivers_html else ''}
-  {f'<h2>Plan d&#39;action SOC recommandé</h2><ul class="recs">{recs_html}</ul>' if recs_html else ''}
-
-  <h2>1. Urgences 24 h — Signaux imminents</h2>
-  <table>
-    <thead><tr><th>Signal</th><th>Score</th><th>Composant racine / Aval</th><th>CVSS / EPSS</th><th>Justifications</th></tr></thead>
-    <tbody>{_rows(brief['urgences_24h'], 10)}</tbody>
-  </table>
-
-  <h2>2. Dernières détections (24 h / 72 h)</h2>
-  <table>
-    <thead><tr><th>Signal</th><th>Score</th><th>Composant racine / Aval</th><th>CVSS / EPSS</th><th>Justifications</th></tr></thead>
-    <tbody>{_rows(brief.get('recent_24h') or [], 8)}</tbody>
-  </table>
-
-  <h2>3. Anticipation pré-KEV 72 h</h2>
-  <table>
-    <thead><tr><th>Signal</th><th>Score</th><th>Composant racine / Aval</th><th>CVSS / EPSS</th><th>Justifications</th></tr></thead>
-    <tbody>{_rows(brief['anticipation_pre_kev_72h'], 10)}</tbody>
-  </table>
-
-  <footer>
-    VigiSignal v2 — Rapport autonome généré localement. Séparation composant racine (CPE/PURL) vs éditeurs aval et atténuation anti-bruit des anciennes CVE rééditées.
-  </footer>
+  <h2>Signal précoce (avant KEV)</h2>
+  <table><thead><tr><th>CVE / Titre</th><th>Produit</th><th>Exploitation</th><th>Impact</th><th>Références</th></tr></thead><tbody>{_rows(early, 20)}</tbody></table>
+  <h2>Confirmé exploité (KEV &amp; sources structurées)</h2>
+  <table><thead><tr><th>CVE / Titre</th><th>Produit</th><th>Exploitation</th><th>Impact</th><th>Références</th></tr></thead><tbody>{_rows(confirmed, 20)}</tbody></table>
+  <footer>VigiSignal v3 · Arbre de décision explicite à 2 dimensions (Exploitation + Impact), 3 files, zéro bonus d'absence.</footer>
 </body>
 </html>"""
 
 
-def export_brief_pdf(brief: dict[str, Any], output_path: Path, chrome_bin: str = "/usr/bin/google-chrome") -> bool:
-    """Rend la note exécutive en PDF via Chrome headless. Retourne True en cas de succès."""
+def export_brief_pdf(signals: list[dict[str, Any]], health: dict[str, Any], output_path: Path, chrome_bin: str = "/usr/bin/google-chrome") -> bool:
     chrome = Path(chrome_bin)
     if not chrome.exists():
         return False
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    html_content = _build_printable_html(brief)
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".html", delete=False, encoding="utf-8") as tmp:
+    html_content = _build_printable_html(signals, health)
+    with tempfile.NamedTemporaryFile("w", suffix=".html", encoding="utf-8", delete=False) as tmp:
         tmp.write(html_content)
         tmp_path = Path(tmp.name)
     try:
-        cmd = [
-            str(chrome),
-            "--headless=new",
-            "--no-sandbox",
-            "--disable-gpu",
-            "--print-to-pdf-no-header",
-            f"--print-to-pdf={output_path}",
-            f"file://{tmp_path}",
-        ]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
-        return res.returncode == 0 and output_path.exists() and output_path.stat().st_size > 1000
+        proc = subprocess.run(
+            [
+                str(chrome),
+                "--headless=new",
+                "--no-sandbox",
+                "--disable-gpu",
+                "--no-pdf-header-footer",
+                f"--print-to-pdf={output_path}",
+                f"file://{tmp_path}",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=45,
+        )
+        return proc.returncode == 0 and output_path.exists() and output_path.stat().st_size > 1000
     except Exception:
         return False
     finally:
