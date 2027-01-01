@@ -237,7 +237,7 @@ async def _call_llm(
     on_attempt: Any = None,
 ) -> tuple[str | None, str, bool]:
     """Appelle le LLM configuré. Retourne `(raw_text, model_used, rate_limited_all)`."""
-    async with httpx.AsyncClient(timeout=28.0) as client:
+    async with httpx.AsyncClient(timeout=45.0) as client:
         if provider == "openrouter":
             headers = {
                 "Authorization": f"Bearer {api_key}",
@@ -258,6 +258,7 @@ async def _call_llm(
                             "model": candidate,
                             "temperature": 0.1,
                             "max_tokens": max_tokens,
+                            "reasoning": {"effort": "low"},
                             "messages": [
                                 {"role": "system", "content": system_prompt},
                                 {"role": "user", "content": user_prompt},
@@ -418,7 +419,7 @@ async def generate_exec_summary(
             api_key,
             _EXEC_SYSTEM_PROMPT,
             user_prompt,
-            max_tokens=1800,
+            max_tokens=4096,
             on_attempt=guard,
         )
         if rate_limited_all:
@@ -517,7 +518,7 @@ async def summarize_top_signals(
                 api_key,
                 _SIGNAL_SYSTEM_PROMPT,
                 _build_signal_prompt(sig),
-                max_tokens=1200,
+                max_tokens=3072,
                 on_attempt=guard,
             )
             if rate_limited_all:
