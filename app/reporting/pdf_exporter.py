@@ -65,6 +65,29 @@ def _build_printable_html(signals: list[dict[str, Any]], health: dict[str, Any])
     if health.get("banners"):
         banners_html = '<div class="banner">' + "<br>".join(html.escape(b["message"]) for b in health["banners"]) + "</div>"
 
+    exec_html = ""
+    exec_sum = health.get("exec_summary")
+    if exec_sum and exec_sum.get("headline_fr"):
+        news_items = exec_sum.get("whats_new_fr") or []
+        news_html = (
+            "<ul>" + "".join(f"<li>{_linkify_cves_html(str(x))}</li>" for x in news_items) + "</ul>"
+            if news_items
+            else ""
+        )
+        watch_html = (
+            f'<div class="exec-watch"><strong>À surveiller (24–72 h) :</strong> {_linkify_cves_html(exec_sum["watch_focus_fr"])}</div>'
+            if exec_sum.get("watch_focus_fr")
+            else ""
+        )
+        meta = " · ".join(x for x in [exec_sum.get("label") or "Synthèse IA (à vérifier avec les preuves)", exec_sum.get("model") or "", (exec_sum.get("generated_at") or "").replace("T", " ")[:16]] if x)
+        exec_html = f"""<div class="exec-ai">
+    <div class="exec-meta">{html.escape(meta)}</div>
+    <div class="exec-head">Briefing IA : {_linkify_cves_html(exec_sum["headline_fr"])}</div>
+    <p>{_linkify_cves_html(exec_sum.get("overview_fr") or "")}</p>
+    {news_html}
+    {watch_html}
+  </div>"""
+
     return f"""<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -78,6 +101,13 @@ def _build_printable_html(signals: list[dict[str, Any]], health: dict[str, Any])
   h1 {{ margin: 0; font-size: 18px; }}
   .sub {{ color: #475569; font-size: 9.5px; }}
   .banner {{ background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; padding: 6px 9px; border-radius: 5px; margin-bottom: 10px; font-size: 9.5px; }}
+  .exec-ai {{ background: #eff6ff; border: 1px solid #3b82f6; border-left: 4px solid #2563eb; border-radius: 6px; padding: 8px 11px; margin-bottom: 10px; font-size: 9.8px; }}
+  .exec-meta {{ font-size: 8px; text-transform: uppercase; letter-spacing: 0.04em; color: #1d4ed8; font-weight: 700; margin-bottom: 3px; }}
+  .exec-head {{ font-size: 11px; font-weight: 800; margin-bottom: 3px; color: #0f172a; }}
+  .exec-ai p {{ margin: 3px 0 5px; }}
+  .exec-ai ul {{ margin: 3px 0 5px 16px; padding: 0; }}
+  .exec-ai li {{ margin-bottom: 2px; }}
+  .exec-watch {{ font-size: 9.3px; color: #1e3a8a; border-top: 1px dashed #93c5fd; padding-top: 4px; margin-top: 4px; }}
   .kpis {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }}
   .kpi {{ border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; background: #f8fafc; }}
   .kpi .lbl {{ font-size: 8px; text-transform: uppercase; color: #64748b; font-weight: 700; }}
@@ -102,6 +132,7 @@ def _build_printable_html(signals: list[dict[str, Any]], health: dict[str, Any])
     <div class="sub" style="text-align:right">Sources OK : <strong>{ss.get('ok', 0)}/{ss.get('enabled', 0)}</strong><br>EPSS : {html.escape(health.get('latest_epss_date') or 'non récupéré')}</div>
   </div>
   {banners_html}
+  {exec_html}
   <div class="kpis">
     <div class="kpi"><div class="lbl">Signal précoce</div><div class="val">{len(early)}</div></div>
     <div class="kpi"><div class="lbl">Confirmé exploité</div><div class="val">{len(confirmed)}</div></div>

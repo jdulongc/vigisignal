@@ -1127,3 +1127,84 @@ class V3Repository(Repository):
                     row["generated_at"],
                 ),
             )
+
+    # ------------------------------------------------------------------
+    # Quota journalier LLM & Synthèse exécutive IA de mise à jour
+    # ------------------------------------------------------------------
+    def get_llm_daily_calls(self, usage_date: str) -> int:
+        with self.db.session() as conn:
+            r = conn.execute(
+                "SELECT calls_count FROM llm_usage_daily WHERE usage_date = ?", (usage_date[:10],)
+            ).fetchone()
+            return int(r["calls_count"]) if r else 0
+
+    def increment_llm_daily_calls(self, usage_date: str, count: int = 1) -> int:
+        day = usage_date[:10]
+        now = utc_now_iso()
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO llm_usage_daily(usage_date, calls_count, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(usage_date) DO UPDATE SET
+                    calls_count = llm_usage_daily.calls_count + excluded.calls_count,
+                    updated_at = excluded.updated_at
+                """,
+                (day, max(0, int(count)), now),
+            )
+            r = conn.execute(
+                "SELECT calls_count FROM llm_usage_daily WHERE usage_date = ?", (day,)
+            ).fetchone()
+            return int(r["calls_count"]) if r else 0
+
+    @staticmethod
+    def _row_to_exec_summary(row: Any) -> dict[str, Any]:
+        return {
+            "run_id": row["run_id"],
+            "input_hash": row["input_hash"],
+            "provider": row["provider"],
+            "model": row["model"],
+            "headline_fr": row["headline_fr"],
+            "overview_fr": row["overview_fr"],
+            "whats_new_fr": _json_loads(row["whats_new_json"], []),
+            "watch_focus_fr": row["watch_focus_fr"] or "",
+            "generated_at": row["generated_at"],
+            "label": "Synthèse IA (à vérifier avec les preuves)",
+        }
+
+    def get_exec_summary_by_hash(self, input_hash: str) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            r = conn.execute(
+                "SELECT * FROM exec_summaries WHERE input_hash = ? ORDER BY generated_at DESC LIMIT 1",
+                (input_hash,),
+            ).fetchone()
+            return self._row_to_exec_summary(r) if r else None
+
+    def get_latest_exec_summary(self) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            r = conn.execute(
+                "SELECT * FROM exec_summaries ORDER BY generated_at DESC LIMIT 1"
+            ).fetchone()
+            return self._row_to_exec_summary(r) if r else None
+
+    def upsert_exec_summary(self, row: dict[str, Any]) -> None:
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO exec_summaries(
+                    run_id, input_hash, provider, model,
+                    headline_fr, overview_fr, whats_new_json, watch_focus_fr, generated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    row["run_id"],
+                    row["input_hash"],
+                    row["provider"],
+                    row["model"],
+                    row["headline_fr"],
+                    row["overview_fr"],
+                    _json_dumps(row.get("whats_new_fr") or []),
+                    row.get("watch_focus_fr") or "",
+                    row["generated_at"],
+                ),
+            )

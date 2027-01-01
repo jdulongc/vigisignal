@@ -169,6 +169,18 @@
   .dim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-top: 8px; }
   .box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; font-size: 12.5px; }
   .ai-box { background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 9px; padding: 10px 12px; margin-top: 10px; font-size: 12.5px; }
+  .exec-ai-card {
+    background: var(--bg-card); border: 1px solid var(--accent); border-left: 4px solid var(--accent);
+    border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px;
+  }
+  .exec-ai-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .exec-ai-meta { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); font-weight: 700; }
+  .exec-ai-title { font-size: 14.5px; font-weight: 800; margin: 3px 0 0; }
+  .exec-ai-body { margin-top: 8px; font-size: 13px; line-height: 1.5; }
+  .exec-ai-body p { margin: 0 0 7px; }
+  .exec-ai-body ul { margin: 0 0 8px 18px; padding: 0; }
+  .exec-ai-body li { margin-bottom: 3px; }
+  .exec-ai-watch { background: var(--accent-soft); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; }
   .warn-box { background: var(--amb-bg); border: 1px solid var(--amb); border-radius: 9px; padding: 8px 12px; margin-top: 8px; font-size: 12px; }
   .ext-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
@@ -252,6 +264,7 @@
       </aside>
 
       <div>
+        <div id="execSummaryBox"></div>
         <div class="queue-head">
           <div id="queueSummary">Chargement de la file…</div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -324,6 +337,8 @@
     signals: [],
     counts: { early_signal: 0, confirmed_exploited: 0, context: 0 },
     health: null,
+    execSummary: null,
+    execCollapsed: false,
     trends: null,
     lane: "early_signal",
     search: "",
@@ -479,6 +494,7 @@
       state.signals = d.signals || [];
       state.counts = d.counts || { early_signal: 0, confirmed_exploited: 0, context: 0 };
       state.health = d.health || {};
+      state.execSummary = d.exec_summary || state.health.exec_summary || null;
       state.trends = d.trends || {};
       document.getElementById("modeBadge").textContent = "GitHub Pages (statique)";
       document.getElementById("triageStorageHint").textContent = "Triage local (localStorage)";
@@ -491,6 +507,7 @@
       state.signals = q.signals || [];
       state.counts = q.counts || { early_signal: 0, confirmed_exploited: 0, context: 0 };
       state.health = h;
+      state.execSummary = q.exec_summary || h.exec_summary || null;
       state.trends = tr;
       document.getElementById("modeBadge").textContent = "Serveur API";
       document.getElementById("triageStorageHint").textContent = "Triage SQLite + local";
@@ -500,6 +517,7 @@
     }
     populateProductFilter();
     renderHeader();
+    renderExecSummary();
     renderQueue();
     renderHealth();
     renderTrends();
@@ -521,6 +539,39 @@
     document.getElementById("globalBanners").innerHTML = banners.map(b =>
       `<div class="banner-warn">⚠ ${esc(b.message)}</div>`
     ).join("");
+  }
+
+  function renderExecSummary() {
+    const box = document.getElementById("execSummaryBox");
+    if (!box) return;
+    const es = state.execSummary;
+    if (!es || !es.headline_fr) {
+      box.innerHTML = "";
+      return;
+    }
+    const ts = es.generated_at ? es.generated_at.replace("T", " ").slice(0, 16) + " UTC" : "";
+    const meta = [es.label || "Synthèse IA (à vérifier avec les preuves)", es.model || "", ts].filter(Boolean).join(" · ");
+    const news = Array.isArray(es.whats_new_fr) ? es.whats_new_fr : [];
+    const newsHtml = news.length
+      ? `<ul>${news.map(item => `<li>${linkifyCves(item)}</li>`).join("")}</ul>`
+      : "";
+    const watchHtml = es.watch_focus_fr
+      ? `<div class="exec-ai-watch"><strong>À surveiller (24–72 h) :</strong> ${linkifyCves(es.watch_focus_fr)}</div>`
+      : "";
+    box.innerHTML = `<div class="exec-ai-card">
+      <div class="exec-ai-head">
+        <div>
+          <div class="exec-ai-meta">Briefing IA de la mise à jour · ${esc(meta)}</div>
+          <div class="exec-ai-title">${linkifyCves(es.headline_fr)}</div>
+        </div>
+        <button class="btn btn-sm" data-toggle-exec="1">${state.execCollapsed ? "▾ Déplier" : "▴ Réduire"}</button>
+      </div>
+      ${state.execCollapsed ? "" : `<div class="exec-ai-body">
+        <p>${linkifyCves(es.overview_fr || "")}</p>
+        ${newsHtml}
+        ${watchHtml}
+      </div>`}
+    </div>`;
   }
 
   function populateProductFilter() {
@@ -826,6 +877,7 @@
             <label class="btn" style="display:inline-flex;align-items:center">Importer JSON <input type="file" id="inpImportTriage" accept="application/json" style="display:none"></label>
           </div>
           <div class="muted" style="margin-top:10px">Sources : <strong>${ss.ok || 0}/${ss.enabled || 0}</strong> OK · ${ss.degraded || 0} dégradées · ${ss.rate_limited || 0} 429 · ${ss.error || 0} erreurs · KEV : <strong>${h.kev_catalog_size || 0}</strong> CVE</div>
+          ${h.llm_quota ? `<div class="muted" style="margin-top:4px">Quota IA du jour : <strong>${h.llm_quota.calls_today} / ${h.llm_quota.max_per_day}</strong> appels utilisés</div>` : ""}
         </div>
       </div>
       <div class="card">
@@ -972,6 +1024,7 @@
   // Event delegation (zéro onclick inline pour CSP stricte)
   document.addEventListener("click", e => {
     if (e.target.closest("a[data-ext='1']")) return;
+    if (e.target.closest("[data-toggle-exec]")) { state.execCollapsed = !state.execCollapsed; renderExecSummary(); return; }
     const laneBtn = e.target.closest(".lane-btn");
     if (laneBtn) { state.lane = laneBtn.dataset.lane; state.page = 1; renderQueue(); return; }
     const grp = e.target.closest("[data-toggle-group]");

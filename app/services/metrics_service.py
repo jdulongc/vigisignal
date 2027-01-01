@@ -30,9 +30,15 @@ def _parse_dt(raw: str | None) -> datetime | None:
 class MetricsService:
     """Calcule la santé des sources, les bandeaux dégradés, les métriques réelles et les tendances."""
 
-    def __init__(self, repo: V3Repository, reference_stale_hours: int = 24) -> None:
+    def __init__(
+        self,
+        repo: V3Repository,
+        reference_stale_hours: int = 24,
+        max_llm_calls_per_day: int = 30,
+    ) -> None:
         self.repo = repo
         self.reference_stale_hours = reference_stale_hours
+        self.max_llm_calls_per_day = max_llm_calls_per_day
 
     def get_health_report(self, now: datetime | None = None) -> dict[str, Any]:
         ref_now = now or datetime.now(timezone.utc)
@@ -147,6 +153,11 @@ class MetricsService:
             "domain_cooldowns": list(cooldowns.values()),
             "tool_metrics_by_rules": rules_metrics,
             "recent_runs": manifests,
+            "exec_summary": self.repo.get_latest_exec_summary(),
+            "llm_quota": {
+                "calls_today": self.repo.get_llm_daily_calls(ref_now.strftime("%Y-%m-%d")),
+                "max_per_day": self.max_llm_calls_per_day,
+            },
         }
 
     def _compute_tool_metrics(self, active_signals: list[dict[str, Any]]) -> list[dict[str, Any]]:

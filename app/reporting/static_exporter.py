@@ -34,7 +34,11 @@ def _safe_json_for_script(obj: Any) -> str:
 
 def build_snapshot_bundle(repo: V3Repository, settings: Settings) -> dict[str, Any]:
     """Assemble le bundle public v3 (SANS watchlist privée) avec observations pour l'onglet Preuves."""
-    metrics = MetricsService(repo, reference_stale_hours=settings.reference_stale_hours)
+    metrics = MetricsService(
+        repo,
+        reference_stale_hours=settings.reference_stale_hours,
+        max_llm_calls_per_day=settings.llm_max_calls_per_day,
+    )
     health = metrics.get_health_report()
     trends = metrics.get_trends()
 
@@ -64,6 +68,7 @@ def build_snapshot_bundle(repo: V3Repository, settings: Settings) -> dict[str, A
         "static_mode": True,
         "counts": counts,
         "health": health,
+        "exec_summary": health.get("exec_summary"),
         "trends": trends,
         "signals": merged,
     }

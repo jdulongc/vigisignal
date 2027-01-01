@@ -44,7 +44,12 @@ def _repo(request: Request) -> V3Repository:
 
 
 def _metrics(request: Request) -> MetricsService:
-    return MetricsService(request.app.state.repo, reference_stale_hours=request.app.state.settings.reference_stale_hours)
+    s = request.app.state.settings
+    return MetricsService(
+        request.app.state.repo,
+        reference_stale_hours=s.reference_stale_hours,
+        max_llm_calls_per_day=s.llm_max_calls_per_day,
+    )
 
 
 def _require_mutation_auth(request: Request) -> None:
@@ -116,6 +121,7 @@ def api_v3_queue(
         "changed_count": changed_count,
         "total_returned": len(items),
         "products": sorted(products)[:150],
+        "exec_summary": repo.get_latest_exec_summary(),
         "signals": items,
     }
 

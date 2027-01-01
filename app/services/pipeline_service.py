@@ -1047,21 +1047,38 @@ class PipelineService:
             signals_v3.append(decision)
 
         signals_v3.sort(key=lambda s: (s["priority_rank"], s["last_seen_at"]), reverse=True)
+        lanes = {"early_signal": 0, "confirmed_exploited": 0, "context": 0}
+        for s in signals_v3:
+            lanes[s["lane"]] = lanes.get(s["lane"], 0) + 1
 
-        # 7. Résumés IA gratuits optionnels (strictement isolés du scoring)
-        llm_stats = {"enabled": False, "generated": 0, "cached": 0, "provider": None}
+        # 7. Synthèse exécutive IA (prioritaire) + résumés unitaires sous quota journalier dur
+        llm_stats: dict[str, Any] = {"enabled": False, "generated": 0, "cached": 0, "provider": None, "exec_summary_status": "disabled"}
         if not skip_llm:
+            from app.services.llm_summarizer import generate_exec_summary
+            # Construire les bandeaux de fraîcheur pour que le briefing IA signale aussi les flux périmés
+            exec_banners = [
+                {"feed": rf, "message": f"Flux de référence {rf.upper()} en retard (> {self.settings.reference_stale_hours} h)"}
+                for rf, st in ref_freshness.items()
+                if st != "ok"
+            ]
+            exec_res = await generate_exec_summary(
+                self.settings,
+                self.repo,
+                signals_v3,
+                run_id=run_id,
+                lanes=lanes,
+                observations=obs_stats,
+                banners=exec_banners,
+                is_first_run=is_first_run,
+            )
             llm_stats = await summarize_top_signals(self.settings, self.repo, signals_v3)
+            llm_stats["exec_summary_status"] = exec_res["status"]
 
         # 8. Persister signaux actifs (purge zombies), snapshots v3 et run_manifest
         self.repo.replace_active_signals_v3(signals_v3, run_id, clock_iso)
         self.repo.record_snapshots_v3(
             run_id, signals_v3, RULES_VERSION, clock_iso, retention_days=self.settings.snapshot_retention_days
         )
-
-        lanes = {"early_signal": 0, "confirmed_exploited": 0, "context": 0}
-        for s in signals_v3:
-            lanes[s["lane"]] = lanes.get(s["lane"], 0) + 1
 
         duration_ms = int((asyncio.get_running_loop().time() - started) * 1000)
         summary = {

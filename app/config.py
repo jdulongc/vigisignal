@@ -61,6 +61,15 @@ class Settings:
         default_factory=lambda: os.environ.get("VIGISIGNAL_ENABLE_GH_MODELS", "").lower() in ("1", "true", "yes")
     )
     llm_max_signals: int = 15
+    llm_max_calls_per_day: int = field(
+        default_factory=lambda: int(os.environ.get("VIGISIGNAL_LLM_MAX_PER_DAY", "30"))
+    )
+    llm_max_new_per_run: int = field(
+        default_factory=lambda: int(os.environ.get("VIGISIGNAL_LLM_MAX_NEW_PER_RUN", "8"))
+    )
+    llm_min_interval_seconds: float = field(
+        default_factory=lambda: float(os.environ.get("VIGISIGNAL_LLM_INTERVAL_SEC", "3.2"))
+    )
 
     # Concurrence & résilience
     global_concurrency: int = 16

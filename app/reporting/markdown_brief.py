@@ -89,6 +89,27 @@ def render_brief_markdown(signals: list[dict[str, Any]], health: dict[str, Any])
         "",
     ]
 
+    exec_sum = health.get("exec_summary")
+    if exec_sum and exec_sum.get("headline_fr"):
+        lines.extend([
+            "## Briefing IA de la mise à jour",
+            "",
+            f"*{exec_sum.get('label', 'Synthèse IA (à vérifier avec les preuves)')} — `{exec_sum.get('model', '')}` · `{exec_sum.get('generated_at', '')}`*",
+            "",
+            f"**{_linkify_cves_md(exec_sum['headline_fr'])}**",
+            "",
+            _linkify_cves_md(exec_sum.get("overview_fr") or ""),
+            "",
+        ])
+        news = exec_sum.get("whats_new_fr") or []
+        if news:
+            for item in news:
+                lines.append(f"- {_linkify_cves_md(str(item))}")
+            lines.append("")
+        if exec_sum.get("watch_focus_fr"):
+            lines.append(f"**À surveiller (24–72 h)** : {_linkify_cves_md(exec_sum['watch_focus_fr'])}")
+            lines.append("")
+
     if health.get("banners"):
         lines.append("## ⚠ Alertes de fraîcheur / qualité des données")
         lines.append("")
