@@ -528,3 +528,84 @@ def test_exec_summary_rendered_in_markdown_and_pdf_html_with_cve_links():
     assert 'href="https://nvd.nist.gov/vuln/detail/CVE-2026-88888"' in html
     assert 'href="https://nvd.nist.gov/vuln/detail/CVE-2026-77777"' in html
 
+
+def test_openrouter_candidates_no_gemma_fallback():
+    from app.services.llm_summarizer import _openrouter_candidates
+
+    assert _openrouter_candidates("openrouter/free") == ["openrouter/free"]
+
+
+def test_llm_validators_strip_think_tags():
+    from app.services.llm_summarizer import validate_exec_summary_json
+
+    wrapped_exec = (
+        "<think>Analyzing the signals in French...</think>\n"
+        + json.dumps(
+            {
+                "headline_fr": "Alerte précoce sur CVE-2026-54321",
+                "overview_fr": "Accélération notable sur un équipement réseau.",
+                "whats_new_fr": ["Nouvelle preuve sur CVE-2026-54321."],
+                "watch_focus_fr": "Vérifier CVE-2026-54321 sous 48 h.",
+            }
+        )
+    )
+    res_exec = validate_exec_summary_json(wrapped_exec)
+    assert res_exec is not None and "CVE-2026-54321" in res_exec["headline_fr"]
+
+    wrapped_sig = (
+        "<think>Thinking briefly about CVE...</think>\n```json\n"
+        + json.dumps(
+            {
+                "title_plain_fr": "Faille critique CVE-2026-54321",
+                "summary_fr": "Exécution de code à distance sur service exposé.",
+                "why_now_fr": "Hausse EPSS sur 7 jours.",
+            }
+        )
+        + "\n```"
+    )
+    res_sig = validate_ai_json(wrapped_sig)
+    assert res_sig is not None and res_sig["title_plain_fr"].startswith("Faille critique")
+
+
+def test_summarize_top_signals_caps_attempts_even_on_invalid_output(tmp_path: Path, monkeypatch):
+    import asyncio
+    from app.services import llm_summarizer
+
+    repo = V3Repository(Database(tmp_path / "cap.db"))
+    called = {"n": 0}
+
+    async def _fake_invalid(*args, **kwargs):
+        called["n"] += 1
+        return ("", "fake-model", False)
+
+    monkeypatch.setattr(llm_summarizer, "_call_llm", _fake_invalid)
+
+    cfg = Settings(
+        db_path=tmp_path / "cap.db",
+        openrouter_api_key="test-placeholder",
+        openrouter_model="openrouter/free",
+        llm_max_calls_per_day=30,
+        llm_max_new_per_run=3,
+        llm_min_interval_seconds=0.0,
+    )
+    sigs = [
+        {
+            "signal_key": f"CVE-2026-9000{i}",
+            "title": f"Test flaw {i}",
+            "summary": "Summary",
+            "lane": "early_signal",
+            "product": {"vendor": "Acme", "name": "Prod"},
+            "exploitation": {"level": "poc", "why": "PoC"},
+            "impact": {"level": "high", "why": "CVSS 8.0"},
+            "status_refs": {"kev": {"state": "no"}},
+            "ai_summary": None,
+        }
+        for i in range(6)
+    ]
+    res = asyncio.run(llm_summarizer.summarize_top_signals(cfg, repo, sigs))
+    assert called["n"] == 3
+    assert res["generated"] == 0
+    assert res["attempts"] == 3
+    assert res["skipped_quota"] == 3
+
+

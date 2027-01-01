@@ -1071,6 +1071,8 @@ class PipelineService:
                 banners=exec_banners,
                 is_first_run=is_first_run,
             )
+            if exec_res["status"] not in ("disabled", "cached_unchanged", "quota_exhausted") and self.settings.llm_min_interval_seconds > 0:
+                await asyncio.sleep(self.settings.llm_min_interval_seconds)
             llm_stats = await summarize_top_signals(self.settings, self.repo, signals_v3)
             llm_stats["exec_summary_status"] = exec_res["status"]
 

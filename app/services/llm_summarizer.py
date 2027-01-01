@@ -57,7 +57,6 @@ _SUSPICIOUS_OUTPUT_RE = re.compile(
 )
 
 _OPENROUTER_FALLBACK_MODELS = (
-    "google/gemma-4-31b-it:free",
     "openrouter/free",
 )
 
@@ -91,7 +90,7 @@ def _input_hash(sig: dict[str, Any]) -> str:
 def _extract_json_dict(raw_text: str) -> dict[str, Any] | None:
     if not raw_text:
         return None
-    txt = raw_text.strip()
+    txt = re.sub(r"<think>.*?</think>", "", raw_text, flags=re.I | re.S).strip()
     if txt.startswith("```"):
         txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", txt, flags=re.I | re.S).strip()
     m = re.search(r"\{.*\}", txt, re.S)
@@ -272,12 +271,20 @@ async def _call_llm(
                 if resp.status_code == 200:
                     data = resp.json()
                     choices = data.get("choices") or []
+                    used_model = str(data.get("model") or candidate)
                     if choices:
                         msg = choices[0].get("message") or {}
                         content = msg.get("content")
                         if isinstance(content, str) and content.strip():
-                            used_model = str(data.get("model") or candidate)
                             return content, used_model, False
+                        logger.warning(
+                            "OpenRouter HTTP 200 empty content on %s (finish_reason=%s, has_reasoning=%s)",
+                            used_model,
+                            choices[0].get("finish_reason"),
+                            bool(msg.get("reasoning") or msg.get("reasoning_content")),
+                        )
+                    else:
+                        logger.warning("OpenRouter HTTP 200 with no choices on %s", used_model)
                     all_429 = False
                     continue
                 if resp.status_code in (401, 402, 403):
@@ -395,19 +402,37 @@ async def generate_exec_summary(
 
     user_prompt = f"<untrusted_advisory_data>\n{json.dumps(payload, ensure_ascii=False)}\n</untrusted_advisory_data>"
     guard = _make_quota_guard(settings, repo, today)
-    raw_out, used_model, rate_limited_all = await _call_llm(
-        provider,
-        model,
-        api_key,
-        _EXEC_SYSTEM_PROMPT,
-        user_prompt,
-        max_tokens=450,
-        on_attempt=guard,
-    )
-    if rate_limited_all:
-        return {"status": "rate_limited", "exec_summary": repo.get_latest_exec_summary()}
+    validated: dict[str, Any] | None = None
+    used_model = model
+    rate_limited_all = False
 
-    validated = validate_exec_summary_json(raw_out or "")
+    for attempt in range(2):
+        if attempt > 0:
+            if repo.get_llm_daily_calls(today) >= settings.llm_max_calls_per_day:
+                break
+            if settings.llm_min_interval_seconds > 0:
+                await asyncio.sleep(settings.llm_min_interval_seconds)
+        raw_out, used_model, rate_limited_all = await _call_llm(
+            provider,
+            model,
+            api_key,
+            _EXEC_SYSTEM_PROMPT,
+            user_prompt,
+            max_tokens=1800,
+            on_attempt=guard,
+        )
+        if rate_limited_all:
+            return {"status": "rate_limited", "exec_summary": repo.get_latest_exec_summary()}
+        validated = validate_exec_summary_json(raw_out or "")
+        if validated:
+            break
+        logger.warning(
+            "Exec summary invalid/empty output (attempt=%d, model=%s, raw_len=%d)",
+            attempt + 1,
+            used_model,
+            len(raw_out or ""),
+        )
+
     if not validated:
         return {"status": "invalid_output", "exec_summary": repo.get_latest_exec_summary()}
 
@@ -436,6 +461,7 @@ async def summarize_top_signals(
         return {
             "enabled": False,
             "generated": 0,
+            "attempts": 0,
             "cached": 0,
             "provider": None,
             "calls_today": repo.get_llm_daily_calls(today),
@@ -448,6 +474,7 @@ async def summarize_top_signals(
     ]
     targets = prioritized[: settings.llm_max_signals]
     generated = 0
+    attempts = 0
     cached = 0
     skipped_quota = 0
     now_iso = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
@@ -471,13 +498,18 @@ async def summarize_top_signals(
             cached += 1
             continue
 
-        if generated >= settings.llm_max_new_per_run or repo.get_llm_daily_calls(today) >= settings.llm_max_calls_per_day:
+        if (
+            attempts >= settings.llm_max_new_per_run
+            or generated >= settings.llm_max_new_per_run
+            or repo.get_llm_daily_calls(today) >= settings.llm_max_calls_per_day
+        ):
             skipped_quota += 1
             continue
 
         if did_call and settings.llm_min_interval_seconds > 0:
             await asyncio.sleep(settings.llm_min_interval_seconds)
         did_call = True
+        attempts += 1
         try:
             raw_out, used_model, rate_limited_all = await _call_llm(
                 provider,
@@ -485,7 +517,7 @@ async def summarize_top_signals(
                 api_key,
                 _SIGNAL_SYSTEM_PROMPT,
                 _build_signal_prompt(sig),
-                max_tokens=350,
+                max_tokens=1200,
                 on_attempt=guard,
             )
             if rate_limited_all:
@@ -493,6 +525,12 @@ async def summarize_top_signals(
                 break
             validated = validate_ai_json(raw_out or "")
             if not validated:
+                logger.warning(
+                    "Signal summary invalid/empty output for %s (model=%s, raw_len=%d)",
+                    sig["signal_key"],
+                    used_model,
+                    len(raw_out or ""),
+                )
                 continue
             row = {
                 "signal_key": sig["signal_key"],
@@ -519,6 +557,7 @@ async def summarize_top_signals(
     return {
         "enabled": True,
         "generated": generated,
+        "attempts": attempts,
         "cached": cached,
         "skipped_quota": skipped_quota,
         "provider": provider,

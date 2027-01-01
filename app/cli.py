@@ -54,7 +54,12 @@ def cmd_collect(args: argparse.Namespace) -> None:
     print(f"Files : {report['lanes']} | Total actifs : {report['signals_total']}")
     print(f"Fraîcheur références : {report['reference_freshness']}")
     if report["llm"]["enabled"]:
-        print(f"LLM ({report['llm']['provider']}) : {report['llm']['generated']} générés, {report['llm']['cached']} en cache")
+        lm = report["llm"]
+        print(
+            f"LLM ({lm['provider']}) : exec={lm.get('exec_summary_status', 'n/a')} | "
+            f"signaux={lm['generated']} générés, {lm['cached']} en cache | "
+            f"quota={lm.get('calls_today', 0)}/{lm.get('max_per_day', 30)}"
+        )
     for r in sorted(report["source_runs"], key=lambda x: x["duration_ms"], reverse=True):
         flag = "CACHE" if r["cached_304"] else r["status"].upper()
         err = f" — {r['error']}" if r.get("error") else ""
