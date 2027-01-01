@@ -530,9 +530,17 @@ def test_exec_summary_rendered_in_markdown_and_pdf_html_with_cve_links():
 
 
 def test_openrouter_candidates_no_gemma_fallback():
-    from app.services.llm_summarizer import _openrouter_candidates
+    from app.services.llm_summarizer import (
+        _OPENROUTER_NON_REASONING_FREE_MODELS,
+        _openrouter_candidates,
+    )
 
     assert _openrouter_candidates("openrouter/free") == ["openrouter/free"]
+    assert 1 <= len(_OPENROUTER_NON_REASONING_FREE_MODELS) <= 3
+    for m in _OPENROUTER_NON_REASONING_FREE_MODELS:
+        assert m.endswith(":free")
+        assert "gemma" not in m.lower()
+        assert "flint" not in m.lower()
 
 
 def test_llm_validators_strip_think_tags():

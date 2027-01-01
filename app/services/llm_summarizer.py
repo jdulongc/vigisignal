@@ -56,6 +56,12 @@ _SUSPICIOUS_OUTPUT_RE = re.compile(
     re.I,
 )
 
+_OPENROUTER_NON_REASONING_FREE_MODELS = [
+    "particle-ai/particle-1:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+]
+
 _OPENROUTER_FALLBACK_MODELS = (
     "openrouter/free",
 )
@@ -245,34 +251,68 @@ async def _call_llm(
                 "HTTP-Referer": "https://jdulongc.github.io/vigisignal/",
                 "X-Title": "VigiSignal v3",
             }
+            if model == "openrouter/free":
+                specs = [
+                    (
+                        "openrouter/free-fast",
+                        {
+                            "models": _OPENROUTER_NON_REASONING_FREE_MODELS,
+                            "reasoning": {"enabled": False},
+                        },
+                    ),
+                    (
+                        "openrouter/free",
+                        {
+                            "model": "openrouter/free",
+                            "reasoning": {"effort": "low"},
+                        },
+                    ),
+                ]
+            else:
+                specs = [
+                    (
+                        model,
+                        {
+                            "model": model,
+                            "reasoning": {"effort": "low"},
+                        },
+                    ),
+                    (
+                        "openrouter/free-fast",
+                        {
+                            "models": _OPENROUTER_NON_REASONING_FREE_MODELS,
+                            "reasoning": {"enabled": False},
+                        },
+                    ),
+                ]
             all_429 = True
-            for candidate in _openrouter_candidates(model):
+            for label, spec_body in specs:
                 if on_attempt:
                     if not on_attempt():
-                        return None, candidate, True
+                        return None, label, True
+                payload = {
+                    **spec_body,
+                    "temperature": 0.1,
+                    "max_tokens": max_tokens,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                }
                 try:
                     resp = await client.post(
                         "https://openrouter.ai/api/v1/chat/completions",
                         headers=headers,
-                        json={
-                            "model": candidate,
-                            "temperature": 0.1,
-                            "max_tokens": max_tokens,
-                            "reasoning": {"effort": "low"},
-                            "messages": [
-                                {"role": "system", "content": system_prompt},
-                                {"role": "user", "content": user_prompt},
-                            ],
-                        },
+                        json=payload,
                     )
                 except Exception as exc:
                     all_429 = False
-                    logger.warning("OpenRouter transport error on %s: %s", candidate, type(exc).__name__)
+                    logger.warning("OpenRouter transport error on %s: %s", label, type(exc).__name__)
                     continue
                 if resp.status_code == 200:
                     data = resp.json()
                     choices = data.get("choices") or []
-                    used_model = str(data.get("model") or candidate)
+                    used_model = str(data.get("model") or label)
                     if choices:
                         msg = choices[0].get("message") or {}
                         content = msg.get("content")
@@ -290,10 +330,10 @@ async def _call_llm(
                     continue
                 if resp.status_code in (401, 402, 403):
                     logger.warning("OpenRouter auth/quota HTTP %d", resp.status_code)
-                    return None, candidate, False
+                    return None, label, False
                 if resp.status_code != 429:
                     all_429 = False
-                logger.warning("OpenRouter HTTP %d on %s", resp.status_code, candidate)
+                logger.warning("OpenRouter HTTP %d on %s", resp.status_code, label)
             return None, model, all_429
 
         if on_attempt and not on_attempt():
