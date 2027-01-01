@@ -36,5 +36,5 @@ python3 -m pytest -v
 
 - `VIGISIGNAL_API_TOKEN` : jeton requis sur les mutations HTTP (`POST/PATCH/DELETE`).
 - `NVD_API_KEY`, `GITHUB_TOKEN` : quotas étendus (optionnel).
-- `GEMINI_API_KEY` / `GROQ_API_KEY` / `VIGISIGNAL_ENABLE_GH_MODELS=1` : résumés IA gratuits isolés (optionnel).
+- `OPENROUTER_API_KEY` (modèles gratuits `:free` / `openrouter/free`, configurable via `OPENROUTER_MODEL`), `GEMINI_API_KEY` / `GROQ_API_KEY` / `VIGISIGNAL_ENABLE_GH_MODELS=1` : résumés IA gratuits isolés (optionnel).
 - `VIGISIGNAL_SLACK_WEBHOOK`, `VIGISIGNAL_TEAMS_WEBHOOK`, `VIGISIGNAL_DISCORD_WEBHOOK`, `VIGISIGNAL_GENERIC_WEBHOOK` : alertes sur transition uniquement.

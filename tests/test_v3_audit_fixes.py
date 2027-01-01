@@ -373,3 +373,14 @@ def test_llm_validator_rejects_prompt_injection():
     ok = validate_ai_json(good)
     assert ok is not None
     assert ok["title_plain_fr"].startswith("FortiOS")
+
+
+def test_detect_provider_openrouter_and_disabled():
+    from app.services.llm_summarizer import detect_provider
+
+    cfg_on = Settings(openrouter_api_key="test-placeholder", openrouter_model="google/gemma-4-26b-a4b-it:free", llm_disabled=False)
+    det = detect_provider(cfg_on)
+    assert det is not None and det[0] == "openrouter" and det[1] == "google/gemma-4-26b-a4b-it:free"
+
+    cfg_off = Settings(openrouter_api_key="test-placeholder", llm_disabled=True)
+    assert detect_provider(cfg_off) is None

@@ -51,6 +51,10 @@ class Settings:
     llm_disabled: bool = field(
         default_factory=lambda: os.environ.get("VIGISIGNAL_LLM_DISABLED", "").lower() in ("1", "true", "yes")
     )
+    openrouter_api_key: str | None = field(default_factory=lambda: os.environ.get("OPENROUTER_API_KEY") or None)
+    openrouter_model: str = field(
+        default_factory=lambda: os.environ.get("OPENROUTER_MODEL") or "google/gemma-4-26b-a4b-it:free"
+    )
     gemini_api_key: str | None = field(default_factory=lambda: os.environ.get("GEMINI_API_KEY") or None)
     groq_api_key: str | None = field(default_factory=lambda: os.environ.get("GROQ_API_KEY") or None)
     enable_gh_models: bool = field(
