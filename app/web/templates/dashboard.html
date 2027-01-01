@@ -624,6 +624,17 @@
     const titleHtml = sig.search_snippet ? sig.search_snippet : esc(titleText.slice(0, 140));
     const contra = (sig.confidence.contradictions || []).length ? `<span class="chip chip-amb" title="${esc(sig.confidence.contradictions.map(x => x.detail).join(' | '))}">⚠ Contradiction</span>` : "";
     const aiTag = sig.ai_summary ? `<span class="chip" title="Résumé IA — texte source conservé dans le détail">IA</span>` : "";
+    const aiDiffChips = (sig.ai_diffs || [])
+      .filter(d => d && d.category !== "editorial_only")
+      .slice(0, 2)
+      .map(d => {
+        const cls = d.category === "exploitation_upgrade" ? "chip chip-hot" : "chip chip-amb";
+        return `<span class="${cls}" title="${esc(d.reason_fr || "")}">IA · ${esc(d.label_fr || d.category)}</span>`;
+      })
+      .join("");
+    const aiProdChip = (sig.product.name === "Non identifié" && sig.ai_extraction && sig.ai_extraction.product_name)
+      ? `<span class="chip" title="Extraction IA (source citée, non décisionnaire)">Produit (IA) : ${esc(sig.ai_extraction.product_name)}</span>`
+      : "";
 
     return `<article class="sig-card ${laneCls}${selCls}" data-key="${esc(sig.signal_key)}">
       <div class="sig-row1">
@@ -635,7 +646,7 @@
         </div>
         <div class="muted" style="text-align:right;white-space:nowrap">${esc(CONF_FR[sig.confidence.level] || sig.confidence.level)}<br>${sig.confidence.primary_sources} primaire(s)</div>
       </div>
-      ${(changes || wokeChip || contra) ? `<div>${wokeChip}${changes}${contra}</div>` : ""}
+      ${(changes || wokeChip || contra || aiDiffChips || aiProdChip) ? `<div>${wokeChip}${changes}${aiDiffChips}${aiProdChip}${contra}</div>` : ""}
       <div class="sig-meta">
         <span><strong>Pourquoi :</strong> ${esc(sig.exploitation.why || "—")}</span>
         <span>${kevBadge(sig.status_refs.kev)}</span>
@@ -750,9 +761,24 @@
 
     const aiHtml = sig.ai_summary ? `<div class="ai-box">
       <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--accent)">${esc(sig.ai_summary.label || "Résumé IA (à vérifier avec la source)")}</div>
-      <div style="font-weight:700;margin-top:3px">${esc(sig.ai_summary.title_plain_fr)}</div>
-      <div style="margin-top:3px">${esc(sig.ai_summary.summary_fr)}</div>
-      ${sig.ai_summary.why_now_fr ? `<div class="muted" style="margin-top:3px">Pourquoi maintenant : ${esc(sig.ai_summary.why_now_fr)}</div>` : ""}
+      <div style="font-weight:700;margin-top:3px">${linkifyCves(sig.ai_summary.title_plain_fr)}</div>
+      <div style="margin-top:3px">${linkifyCves(sig.ai_summary.summary_fr)}</div>
+      ${sig.ai_summary.why_now_fr ? `<div class="muted" style="margin-top:3px">Pourquoi maintenant : ${linkifyCves(sig.ai_summary.why_now_fr)}</div>` : ""}
+      ${sig.ai_summary.exposure_check_fr ? `<div style="margin-top:4px;font-size:12px"><strong>Vérification exposition :</strong> ${linkifyCves(sig.ai_summary.exposure_check_fr)}</div>` : ""}
+      ${sig.ai_summary.mitigation_fr ? `<div style="margin-top:2px;font-size:12px"><strong>Contournement / correctif :</strong> ${linkifyCves(sig.ai_summary.mitigation_fr)}</div>` : ""}
+    </div>` : "";
+
+    const aiExt = sig.ai_extraction;
+    const aiExtractHtml = aiExt ? `<div class="ai-box" style="border-style:dashed">
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--accent)">${esc(aiExt.label || "Extraction IA (fallback — source citée, non décisionnaire)")}</div>
+      <div style="margin-top:4px;font-size:12px;display:grid;gap:2px">
+        ${(aiExt.vendor_fr || aiExt.product_name) ? `<div><strong>Produit :</strong> ${esc([aiExt.vendor_fr, aiExt.product_name].filter(Boolean).join(" / "))}</div>` : ""}
+        ${aiExt.affected_versions ? `<div><strong>Versions affectées :</strong> ${esc(aiExt.affected_versions)}</div>` : ""}
+        ${aiExt.fixed_version ? `<div><strong>Version corrigée :</strong> ${esc(aiExt.fixed_version)}</div>` : ""}
+        ${aiExt.preconditions_fr ? `<div><strong>Préconditions :</strong> ${linkifyCves(aiExt.preconditions_fr)}</div>` : ""}
+        ${aiExt.impact_hint_fr ? `<div><strong>Impact estimé :</strong> ${linkifyCves(aiExt.impact_hint_fr)}</div>` : ""}
+        ${aiExt.evidence_quote ? `<div class="muted" style="margin-top:3px">Source citée : « ${esc(aiExt.evidence_quote)} »</div>` : ""}
+      </div>
     </div>` : "";
 
     const contraHtml = (sig.confidence.contradictions || []).length ? `<div class="warn-box">
@@ -767,10 +793,15 @@
       ? `<table><thead><tr><th>Source</th><th>Date</th><th>Extrait / Diff</th><th>Lien</th></tr></thead><tbody>` +
         obs.map(o => {
           const href = safeHttpUrl(o.url);
+          const ad = o.ai_diff;
+          const adCls = ad ? (ad.category === "exploitation_upgrade" ? "p-red" : ad.category === "editorial_only" ? "p-gry" : "p-amb") : "";
+          const adHtml = ad
+            ? `<div style="margin-top:5px;font-size:11.5px"><span class="pill ${adCls}">IA : ${esc(ad.label_fr || ad.category)}</span> ${linkifyCves(ad.reason_fr || "")}${ad.evidence_quote ? `<div class="muted">« ${esc(ad.evidence_quote)} »</div>` : ""}</div>`
+            : "";
           return `<tr>
             <td class="mono">${esc(o.source_id)}${o.version_num > 1 ? ` <span class="chip">v${o.version_num}</span>` : ""}<div class="muted">${esc(o.scope)}</div></td>
             <td class="mono">${esc((o.published_at || o.observed_at || "").slice(0, 10))}</td>
-            <td>${linkifyCves((o.title || "").slice(0, 110))}${o.diff_summary ? `<div class="chip chip-hot" style="margin-top:4px">Diff : ${esc(o.diff_summary)}</div>` : ""}</td>
+            <td>${linkifyCves((o.title || "").slice(0, 110))}${o.diff_summary ? `<div class="chip chip-hot" style="margin-top:4px">Diff : ${esc(o.diff_summary)}</div>` : ""}${adHtml}</td>
             <td>${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">Avis ↗</a>` : "—"}</td>
           </tr>`;
         }).join("") + `</tbody></table>`
@@ -794,6 +825,7 @@
       </div>
       ${extLinks}
       ${aiHtml}
+      ${aiExtractHtml}
       ${contraHtml}
       <h3>1. Résumé</h3>
       <div class="dim-grid">

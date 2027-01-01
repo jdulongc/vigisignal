@@ -62,13 +62,29 @@ def _signal_block(s: dict[str, Any]) -> str:
     changes = [c.get("label") for c in (s.get("changes_since_last_run") or []) if c.get("label")]
     ch_txt = f" | Changements : {', '.join(changes)}" if changes else ""
     links_txt = f" | Liens : [NVD]({_cve_nvd_url(cve)}) · [CVE.org]({_cve_org_url(cve)})" if cve else ""
+    extra_lines: list[str] = []
+    ai_diffs = [d for d in (s.get("ai_diffs") or []) if d.get("category") != "editorial_only"]
+    if ai_diffs:
+        d0 = ai_diffs[0]
+        extra_lines.append(
+            f"  - Diff IA (**{d0.get('label_fr') or d0.get('category')}**) : {_linkify_cves_md(d0.get('reason_fr') or '')}"
+        )
+    ai_sum = s.get("ai_summary") or {}
+    ops_parts: list[str] = []
+    if ai_sum.get("exposure_check_fr"):
+        ops_parts.append(f"Exposition : {_linkify_cves_md(ai_sum['exposure_check_fr'])}")
+    if ai_sum.get("mitigation_fr"):
+        ops_parts.append(f"Mitigation : {_linkify_cves_md(ai_sum['mitigation_fr'])}")
+    if ops_parts:
+        extra_lines.append(f"  - Repères IA (à vérifier) : {' | '.join(ops_parts)}")
+    extra_txt = ("\n" + "\n".join(extra_lines)) if extra_lines else ""
     return (
         f"- {key_md} — {title}\n"
         f"  - Produit : **{prod.get('vendor') or 'Inconnu'} / {prod.get('name') or 'Non identifié'}**"
         f" | Exploitation : **{_EXPL_FR.get(expl.get('level'), expl.get('level'))}** ({expl.get('why') or '—'})\n"
         f"  - Impact : **{_IMP_FR.get(imp.get('level'), imp.get('level'))}** ({imp.get('why') or '—'})"
         f" | Confiance : `{conf.get('level')}` ({conf.get('primary_sources', 0)} source(s) primaire(s))\n"
-        f"  - KEV : `{kev_fr}` | EPSS : `{_fmt_epss(s)}`{ch_txt}{links_txt}"
+        f"  - KEV : `{kev_fr}` | EPSS : `{_fmt_epss(s)}`{ch_txt}{links_txt}{extra_txt}"
     )
 
 

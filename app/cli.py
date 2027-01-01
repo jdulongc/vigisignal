@@ -57,7 +57,9 @@ def cmd_collect(args: argparse.Namespace) -> None:
         lm = report["llm"]
         print(
             f"LLM ({lm['provider']}) : exec={lm.get('exec_summary_status', 'n/a')} | "
+            f"diffs={lm.get('diffs_qualified', 0)} | "
             f"signaux={lm['generated']} générés, {lm['cached']} en cache | "
+            f"extract={lm.get('extractions_generated', 0)} générés, {lm.get('extractions_cached', 0)} en cache | "
             f"quota={lm.get('calls_today', 0)}/{lm.get('max_per_day', 30)}"
         )
     for r in sorted(report["source_runs"], key=lambda x: x["duration_ms"], reverse=True):

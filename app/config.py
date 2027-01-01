@@ -53,7 +53,7 @@ class Settings:
     )
     openrouter_api_key: str | None = field(default_factory=lambda: os.environ.get("OPENROUTER_API_KEY") or None)
     openrouter_model: str = field(
-        default_factory=lambda: os.environ.get("OPENROUTER_MODEL") or "google/gemma-4-26b-a4b-it:free"
+        default_factory=lambda: os.environ.get("OPENROUTER_MODEL") or "openrouter/free"
     )
     gemini_api_key: str | None = field(default_factory=lambda: os.environ.get("GEMINI_API_KEY") or None)
     groq_api_key: str | None = field(default_factory=lambda: os.environ.get("GROQ_API_KEY") or None)
@@ -66,6 +66,12 @@ class Settings:
     )
     llm_max_new_per_run: int = field(
         default_factory=lambda: int(os.environ.get("VIGISIGNAL_LLM_MAX_NEW_PER_RUN", "8"))
+    )
+    llm_max_diffs_per_run: int = field(
+        default_factory=lambda: int(os.environ.get("VIGISIGNAL_LLM_MAX_DIFFS_PER_RUN", "3"))
+    )
+    llm_max_extractions_per_run: int = field(
+        default_factory=lambda: int(os.environ.get("VIGISIGNAL_LLM_MAX_EXTRACTIONS_PER_RUN", "4"))
     )
     llm_min_interval_seconds: float = field(
         default_factory=lambda: float(os.environ.get("VIGISIGNAL_LLM_INTERVAL_SEC", "3.2"))

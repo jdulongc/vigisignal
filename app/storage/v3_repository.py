@@ -462,8 +462,15 @@ class V3Repository(Repository):
                             "tags": _json_loads(r["tags_json"], []),
                             "structured_flags": _json_loads(r["structured_flags_json"], {}),
                             "diff_summary": r["diff_summary"],
+                            "ai_diff": None,
                         }
                     )
+        all_obs_ids = [o["obs_id"] for bucket in out.values() for o in bucket]
+        if all_obs_ids:
+            diff_map = self.load_observation_diff_ai_map(all_obs_ids)
+            for bucket in out.values():
+                for o in bucket:
+                    o["ai_diff"] = diff_map.get(o["obs_id"])
         return out
 
     # ------------------------------------------------------------------
@@ -712,9 +719,17 @@ class V3Repository(Repository):
                         "tags": _json_loads(o["tags_json"], []),
                         "structured_flags": _json_loads(o["structured_flags_json"], {}),
                         "diff_summary": o["diff_summary"],
+                        "ai_diff": None,
                     }
                     for o in rows
                 ]
+                pre_ids = [o["obs_id"] for o in sig["observations"]]
+                if pre_ids:
+                    dmap = self.load_observation_diff_ai_map(pre_ids)
+                    for o in sig["observations"]:
+                        o["ai_diff"] = dmap.get(o["obs_id"])
+            sig["ai_diffs"] = self.load_signal_ai_diffs_map([signal_key]).get(signal_key, [])
+            sig["ai_extraction"] = self.load_ai_extractions_map([signal_key]).get(signal_key)
             triage = conn.execute("SELECT * FROM triage_decisions WHERE signal_key = ?", (signal_key,)).fetchone()
             sig["triage"] = (
                 {
@@ -820,7 +835,16 @@ class V3Repository(Repository):
                 key=lambda s: (int(s.get("priority_rank") or 0), str(s.get("last_seen_at") or "")),
                 reverse=True,
             )
-        return out[offset : offset + limit]
+        page = out[offset : offset + limit]
+        if page:
+            keys = [s["signal_key"] for s in page]
+            diffs_map = self.load_signal_ai_diffs_map(keys)
+            ext_map = self.load_ai_extractions_map(keys)
+            for s in page:
+                sk = s["signal_key"]
+                s["ai_diffs"] = diffs_map.get(sk, [])
+                s["ai_extraction"] = ext_map.get(sk)
+        return page
 
     def search_signals_v3_fts(
         self, raw_query: str, limit: int = 100, *, include_inactive: bool = False
@@ -1113,8 +1137,9 @@ class V3Repository(Repository):
                 """
                 INSERT OR REPLACE INTO signal_ai_summaries(
                     signal_key, input_hash, provider, model,
-                    title_plain_fr, summary_fr, why_now_fr, generated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    title_plain_fr, summary_fr, why_now_fr,
+                    exposure_check_fr, mitigation_fr, generated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     row["signal_key"],
@@ -1124,9 +1149,246 @@ class V3Repository(Repository):
                     row["title_plain_fr"],
                     row["summary_fr"],
                     row["why_now_fr"],
+                    row.get("exposure_check_fr") or "",
+                    row.get("mitigation_fr") or "",
                     row["generated_at"],
                 ),
             )
+
+    # ------------------------------------------------------------------
+    # Track 2 : Qualification IA des diffs silencieux d'avis éditeur
+    # ------------------------------------------------------------------
+    def load_unqualified_modified_observations(self, limit: int = 20) -> list[dict[str, Any]]:
+        with self.db.session() as conn:
+            rows = conn.execute(
+                """
+                SELECT cur.obs_id, cur.source_id, cur.external_id, cur.version_num,
+                       cur.title, cur.summary, cur.diff_summary, cur.observed_at,
+                       prev.obs_id AS prev_obs_id, prev.title AS prev_title, prev.summary AS prev_summary
+                FROM observations cur
+                LEFT JOIN observations prev
+                  ON prev.source_id = cur.source_id
+                 AND prev.external_id = cur.external_id
+                 AND prev.version_num = cur.version_num - 1
+                LEFT JOIN observation_diff_ai ai
+                  ON ai.obs_id = cur.obs_id
+                WHERE cur.version_num > 1
+                  AND ai.obs_id IS NULL
+                ORDER BY cur.observed_at DESC, cur.obs_id DESC
+                LIMIT ?
+                """,
+                (max(1, int(limit)),),
+            ).fetchall()
+            if not rows:
+                return []
+            obs_ids = [int(r["obs_id"]) for r in rows]
+            ph = ",".join("?" for _ in obs_ids)
+            cves_map: dict[int, list[str]] = {}
+            for cr in conn.execute(
+                f"SELECT obs_id, cve_id FROM observation_cves WHERE obs_id IN ({ph})",
+                obs_ids,
+            ).fetchall():
+                cves_map.setdefault(int(cr["obs_id"]), []).append(str(cr["cve_id"]))
+            return [
+                {
+                    "obs_id": int(r["obs_id"]),
+                    "prev_obs_id": int(r["prev_obs_id"]) if r["prev_obs_id"] is not None else None,
+                    "source_id": str(r["source_id"]),
+                    "external_id": str(r["external_id"]),
+                    "version_num": int(r["version_num"]),
+                    "prev_title": str(r["prev_title"] or ""),
+                    "prev_summary": str(r["prev_summary"] or ""),
+                    "title": str(r["title"] or ""),
+                    "summary": str(r["summary"] or ""),
+                    "diff_summary": str(r["diff_summary"] or ""),
+                    "observed_at": str(r["observed_at"] or ""),
+                    "cve_ids": cves_map.get(int(r["obs_id"]), []),
+                }
+                for r in rows
+            ]
+
+    def upsert_observation_diff_ai(self, row: dict[str, Any]) -> None:
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO observation_diff_ai(
+                    obs_id, prev_obs_id, source_id, external_id,
+                    category, label_fr, reason_fr, evidence_quote,
+                    provider, model, generated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    int(row["obs_id"]),
+                    int(row["prev_obs_id"]) if row.get("prev_obs_id") is not None else None,
+                    row["source_id"],
+                    row["external_id"],
+                    row["category"],
+                    row["label_fr"],
+                    row["reason_fr"],
+                    row.get("evidence_quote") or "",
+                    row["provider"],
+                    row["model"],
+                    row["generated_at"],
+                ),
+            )
+
+    @staticmethod
+    def _row_to_diff_ai(r: Any) -> dict[str, Any]:
+        return {
+            "obs_id": int(r["obs_id"]),
+            "prev_obs_id": int(r["prev_obs_id"]) if r["prev_obs_id"] is not None else None,
+            "source_id": r["source_id"],
+            "external_id": r["external_id"],
+            "category": r["category"],
+            "label_fr": r["label_fr"],
+            "reason_fr": r["reason_fr"],
+            "evidence_quote": r["evidence_quote"] or "",
+            "provider": r["provider"],
+            "model": r["model"],
+            "generated_at": r["generated_at"],
+            "label": "Qualification IA (à vérifier avec la source)",
+        }
+
+    def load_observation_diff_ai_map(self, obs_ids: list[int]) -> dict[int, dict[str, Any]]:
+        if not obs_ids:
+            return {}
+        uniq = sorted({int(i) for i in obs_ids})
+        out: dict[int, dict[str, Any]] = {}
+        with self.db.session() as conn:
+            for i in range(0, len(uniq), 400):
+                chunk = uniq[i : i + 400]
+                ph = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"SELECT * FROM observation_diff_ai WHERE obs_id IN ({ph})",
+                    chunk,
+                ).fetchall()
+                for r in rows:
+                    out[int(r["obs_id"])] = self._row_to_diff_ai(r)
+        return out
+
+    def load_signal_ai_diffs_map(self, signal_keys: list[str]) -> dict[str, list[dict[str, Any]]]:
+        if not signal_keys:
+            return {}
+        keys = list(dict.fromkeys(str(k) for k in signal_keys if k))
+        cve_keys = [k for k in keys if k.upper().startswith("CVE-")]
+        pre_keys = [k for k in keys if not k.upper().startswith("CVE-")]
+        out: dict[str, list[dict[str, Any]]] = {}
+        seen: dict[str, set[int]] = {}
+        with self.db.session() as conn:
+            for i in range(0, len(cve_keys), 300):
+                chunk = cve_keys[i : i + 300]
+                ph = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"""
+                    SELECT oc.cve_id AS sig_key, ai.*
+                    FROM observation_cves oc
+                    JOIN observation_diff_ai ai ON ai.obs_id = oc.obs_id
+                    WHERE oc.cve_id IN ({ph})
+                    ORDER BY ai.generated_at DESC, ai.obs_id DESC
+                    """,
+                    chunk,
+                ).fetchall()
+                for r in rows:
+                    sk = str(r["sig_key"])
+                    oid = int(r["obs_id"])
+                    sb = seen.setdefault(sk, set())
+                    if oid in sb or len(out.get(sk, [])) >= 3:
+                        continue
+                    sb.add(oid)
+                    out.setdefault(sk, []).append(self._row_to_diff_ai(r))
+            for i in range(0, len(pre_keys), 300):
+                chunk = pre_keys[i : i + 300]
+                ph = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"""
+                    SELECT external_id AS sig_key, *
+                    FROM observation_diff_ai
+                    WHERE external_id IN ({ph})
+                    ORDER BY generated_at DESC, obs_id DESC
+                    """,
+                    chunk,
+                ).fetchall()
+                for r in rows:
+                    sk = str(r["sig_key"])
+                    oid = int(r["obs_id"])
+                    sb = seen.setdefault(sk, set())
+                    if oid in sb or len(out.get(sk, [])) >= 3:
+                        continue
+                    sb.add(oid)
+                    out.setdefault(sk, []).append(self._row_to_diff_ai(r))
+        return out
+
+    # ------------------------------------------------------------------
+    # Track 3 : Extraction IA de secours (avec citation verbatim)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _row_to_ai_extraction(r: Any) -> dict[str, Any]:
+        return {
+            "signal_key": r["signal_key"],
+            "input_hash": r["input_hash"],
+            "provider": r["provider"],
+            "model": r["model"],
+            "vendor_fr": r["vendor_fr"] or "",
+            "product_name": r["product_name"] or "",
+            "affected_versions": r["affected_versions"] or "",
+            "fixed_version": r["fixed_version"] or "",
+            "preconditions_fr": r["preconditions_fr"] or "",
+            "impact_hint_fr": r["impact_hint_fr"] or "",
+            "evidence_quote": r["evidence_quote"] or "",
+            "generated_at": r["generated_at"],
+            "label": "Extraction IA (fallback — source citée, non décisionnaire)",
+        }
+
+    def get_ai_extraction(self, signal_key: str, input_hash: str) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            r = conn.execute(
+                "SELECT * FROM signal_ai_extractions WHERE signal_key = ? AND input_hash = ?",
+                (signal_key, input_hash),
+            ).fetchone()
+            return self._row_to_ai_extraction(r) if r else None
+
+    def upsert_ai_extraction(self, row: dict[str, Any]) -> None:
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO signal_ai_extractions(
+                    signal_key, input_hash, provider, model,
+                    vendor_fr, product_name, affected_versions, fixed_version,
+                    preconditions_fr, impact_hint_fr, evidence_quote, generated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    row["signal_key"],
+                    row["input_hash"],
+                    row["provider"],
+                    row["model"],
+                    row.get("vendor_fr") or "",
+                    row.get("product_name") or "",
+                    row.get("affected_versions") or "",
+                    row.get("fixed_version") or "",
+                    row.get("preconditions_fr") or "",
+                    row.get("impact_hint_fr") or "",
+                    row["evidence_quote"],
+                    row["generated_at"],
+                ),
+            )
+
+    def load_ai_extractions_map(self, signal_keys: list[str]) -> dict[str, dict[str, Any]]:
+        if not signal_keys:
+            return {}
+        keys = list(dict.fromkeys(str(k) for k in signal_keys if k))
+        out: dict[str, dict[str, Any]] = {}
+        with self.db.session() as conn:
+            for i in range(0, len(keys), 400):
+                chunk = keys[i : i + 400]
+                ph = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"SELECT * FROM signal_ai_extractions WHERE signal_key IN ({ph})",
+                    chunk,
+                ).fetchall()
+                for r in rows:
+                    out[str(r["signal_key"])] = self._row_to_ai_extraction(r)
+        return out
 
     # ------------------------------------------------------------------
     # Quota journalier LLM & Synthèse exécutive IA de mise à jour
