@@ -49,6 +49,10 @@ def _metrics(request: Request) -> MetricsService:
         request.app.state.repo,
         reference_stale_hours=s.reference_stale_hours,
         max_llm_calls_per_day=s.llm_max_calls_per_day,
+        max_llm_daily_cost_usd=s.llm_max_daily_cost_usd,
+        monthly_budget_usd=s.llm_monthly_budget_usd,
+        active_model=s.openrouter_model,
+        active_provider="openrouter" if s.openrouter_api_key else ("gemini" if s.gemini_api_key else ("groq" if s.groq_api_key else "disabled")),
     )
 
 
@@ -167,6 +171,14 @@ def api_v3_trends(
     days: int = Query(default=14, ge=7, le=90),
 ) -> dict[str, Any]:
     return _metrics(request).get_trends(window_days=days)
+
+
+@router.get("/api/v3/finops")
+def api_v3_finops(
+    request: Request,
+    days: int = Query(default=30, ge=7, le=90),
+) -> dict[str, Any]:
+    return _metrics(request).get_finops_report(days=days)
 
 
 @router.get("/api/v3/brief.md", response_class=PlainTextResponse)

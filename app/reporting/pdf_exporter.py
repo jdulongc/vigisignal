@@ -88,6 +88,18 @@ def _build_printable_html(signals: list[dict[str, Any]], health: dict[str, Any])
     {watch_html}
   </div>"""
 
+    camp_html = ""
+    camp_obj = health.get("campaigns") or {}
+    camp_list = camp_obj.get("campaigns") if isinstance(camp_obj, dict) else []
+    if camp_list:
+        items_html = "".join(
+            f"<li><strong>{html.escape(c.get('title_fr', ''))}</strong> ({html.escape(c.get('theme_fr', ''))}) — "
+            f"{_linkify_cves_html(c.get('summary_fr', ''))} "
+            f"({', '.join(_linkify_cves_html(x) for x in (c.get('cve_ids') or []))})</li>"
+            for c in camp_list[:4]
+        )
+        camp_html = f'<div class="exec-ai" style="border-left-color:#9B4500"><div class="exec-meta" style="color:#9B4500">Campagnes thématiques corrélées (IA)</div><ul>{items_html}</ul></div>'
+
     return f"""<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -133,6 +145,7 @@ def _build_printable_html(signals: list[dict[str, Any]], health: dict[str, Any])
   </div>
   {banners_html}
   {exec_html}
+  {camp_html}
   <div class="kpis">
     <div class="kpi"><div class="lbl">Signal précoce</div><div class="val">{len(early)}</div></div>
     <div class="kpi"><div class="lbl">Confirmé exploité</div><div class="val">{len(confirmed)}</div></div>

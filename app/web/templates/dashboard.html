@@ -536,6 +536,51 @@
     border-radius: var(--r-sm); padding: 7px 10px; font-size: 11.5px; font-variant-numeric: tabular-nums;
   }
 
+  /* FinOps IA & AI v2 (Campaigns / Weekly RSSI / Contradictions / SOC Playbooks) */
+  .finops-row {
+    display: grid; grid-template-columns: minmax(140px, 190px) 1fr 96px;
+    gap: 10px; align-items: center; padding: 6px 8px; border-radius: var(--r-sm);
+  }
+  .finops-row:hover { background: var(--surface-low); }
+  .finops-bar {
+    height: 12px; background: var(--surface-container); border-radius: var(--r-full);
+    overflow: hidden; border: 1px solid var(--outline-variant);
+  }
+  .finops-fill { height: 100%; background: var(--primary); border-radius: var(--r-full); }
+  .finops-fill.warn { background: var(--secondary); }
+  .finops-fill.danger { background: var(--error); }
+  .campaign-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .campaign-card {
+    background: var(--surface-low); border: 1px solid var(--outline-variant);
+    border-left: 3px solid var(--secondary); border-radius: var(--r-sm);
+    padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .campaign-card.risk-high { border-left-color: var(--error); }
+  .weekly-rssi-card {
+    background: var(--surface-lowest); border: 1px solid var(--outline-variant);
+    border-left: 4px solid var(--tertiary); border-radius: var(--r-card); padding: 16px 20px;
+  }
+  .playbook-well {
+    background: var(--surface-low); border: 1px solid var(--outline-variant);
+    border-left: 3px solid var(--primary); border-radius: var(--r-sm);
+    padding: 10px 12px; margin-top: 12px; font-size: 12.5px;
+  }
+  .playbook-well ul { margin: 4px 0 6px 18px; padding: 0; }
+  .playbook-well li { margin-bottom: 3px; }
+  .contra-well {
+    background: var(--secondary-container); color: var(--on-secondary-container);
+    border: 1px solid var(--secondary); border-radius: var(--r-sm);
+    padding: 10px 12px; margin-top: 10px; font-size: 12.5px;
+  }
+  .contra-item { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(155,69,0,0.25); }
+  .camp-strip {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px;
+    background: var(--surface-low); border: 1px solid var(--outline-variant);
+    border-radius: var(--r-sm); padding: 8px 12px; font-size: 12px;
+  }
+  .kpi-pill-btn { cursor: pointer; border: none; font-family: inherit; }
+  .kpi-pill-btn:hover { filter: brightness(0.95); }
+
   @media (max-width: 1180px) {
     .split-workspace { grid-template-columns: 1fr; }
     .inspector-wrap { position: static; }
@@ -579,6 +624,11 @@
         <button type="button" class="rail-btn" data-tab="trends" title="Tendances &amp; cartographie" aria-label="Tendances et cartographie">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/>
+          </svg>
+        </button>
+        <button type="button" class="rail-btn" data-tab="finops" title="FinOps IA &amp; dépenses" aria-label="FinOps IA et dépenses">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/><path d="M14.5 9a2.5 2.5 0 0 0-5 0c0 2 5 1.5 5 3.5a2.5 2.5 0 0 1-5 0"/><path d="M12 6.5v11"/>
           </svg>
         </button>
         <button type="button" class="rail-btn" data-tab="health" title="Santé des sources &amp; mesure" aria-label="Santé des sources et mesure">
@@ -691,6 +741,9 @@
     <!-- VUE TENDANCES & CARTOGRAPHIE -->
     <section class="panel" id="panel-trends"></section>
 
+    <!-- VUE FINOPS IA & DÉPENSES -->
+    <section class="panel" id="panel-finops"></section>
+
     <!-- VUE SANTÉ DES SOURCES & MESURE -->
     <section class="panel" id="panel-health"></section>
 
@@ -720,8 +773,8 @@
             <p class="muted">Seules les sources primaires (éditeurs PSIRT, ZDI, oss-security, sightings terrain, Nuclei, Exploit-DB) comptent pour la confiance haute. Les relais (NVD, distros, CERT tiers) enrichissent sans gonfler artificiellement le signal.</p>
           </div>
           <div class="well">
-            <strong>Triage, snooze intelligent &amp; IA isolée</strong>
-            <p class="muted">Sur GitHub Pages (lecture seule), vos décisions <em>Pertinent / Bruit / Snooze</em> sont stockées dans votre navigateur (<code>localStorage</code>) avec export/import JSON dans <em>Santé &amp; mesure</em>. L'IA (OpenRouter gratuit, quota 30/j) est strictement non décisionnaire et n'affecte jamais le classement.</p>
+            <strong>Triage, IA isolée &amp; FinOps IA</strong>
+            <p class="muted">Sur GitHub Pages (lecture seule), vos décisions <em>Pertinent / Bruit / Snooze</em> sont stockées dans votre navigateur (<code>localStorage</code>) avec export/import JSON dans <em>Santé &amp; mesure</em>. La couche IA (<code>anthropic/claude-haiku-5.5</code> via OpenRouter, coupe-circuit quotidien USD dans l'onglet <em>FinOps IA</em>) est strictement non décisionnaire et n'affecte jamais le classement : briefing 6 h, résumés, diffs, extraction, contradictions multi-sources, corrélation de campagnes, fiches SOC et note hebdomadaire RSSI.</p>
           </div>
         </div>
       </div>
@@ -753,6 +806,12 @@
     health: null,
     execSummary: null,
     execCollapsed: false,
+    campaigns: null,
+    weeklyRssi: null,
+    weeklyCollapsed: false,
+    finops: null,
+    finopsMetric: "cost",
+    finopsTaskFilter: "all",
     trends: null,
     activeTab: "triage",
     lane: "early_signal",
@@ -962,19 +1021,26 @@
       state.counts = d.counts || { early_signal: 0, confirmed_exploited: 0, context: 0 };
       state.health = d.health || {};
       state.execSummary = d.exec_summary || state.health.exec_summary || null;
+      state.campaigns = d.campaigns || state.health.campaigns || null;
+      state.weeklyRssi = d.weekly_rssi || state.health.weekly_rssi || null;
+      state.finops = d.finops || null;
       state.trends = d.trends || {};
       document.getElementById("modeBadge").textContent = "GitHub Pages";
       document.getElementById("triageStorageHint").textContent = "Triage local (localStorage)";
     } else {
-      const [q, h, tr] = await Promise.all([
+      const [q, h, tr, fo] = await Promise.all([
         fetch("/api/v3/queue?limit=500").then(r => r.json()),
         fetch("/api/v3/health").then(r => r.json()),
         fetch("/api/v3/trends").then(r => r.json()),
+        fetch("/api/v3/finops").then(r => r.json()).catch(() => null),
       ]);
       state.signals = q.signals || [];
       state.counts = q.counts || { early_signal: 0, confirmed_exploited: 0, context: 0 };
       state.health = h;
       state.execSummary = q.exec_summary || h.exec_summary || null;
+      state.campaigns = h.campaigns || null;
+      state.weeklyRssi = h.weekly_rssi || null;
+      state.finops = fo;
       state.trends = tr;
       document.getElementById("modeBadge").textContent = "Serveur API";
       document.getElementById("triageStorageHint").textContent = "Triage SQLite + local";
@@ -989,6 +1055,7 @@
     renderQueue();
     renderHealth();
     renderTrends();
+    renderFinops();
     if (location.hash.startsWith("#/signal/")) {
       const key = decodeURIComponent(location.hash.slice(9));
       if (key) openDetail(key);
@@ -1069,7 +1136,7 @@
             <p class="kpi-val">${pendingCount}</p>
             <p class="kpi-sub">En attente de verdict analyste</p>
           </div>
-          ${q ? `<span class="pill p-ok tnum">IA ${q.calls_today}/${q.max_per_day}</span>` : `<span class="pill p-ok">${esc(h.latest_epss_date || "EPSS n/a")}</span>`}
+          ${q ? `<button type="button" class="pill p-ok tnum kpi-pill-btn" data-tab="finops" title="Ouvrir FinOps IA &amp; dépenses">IA ${q.cost_today_usd != null ? "$" + Number(q.cost_today_usd).toFixed(4) + " · " : ""}${q.calls_today}/${q.max_per_day}</button>` : `<span class="pill p-ok">${esc(h.latest_epss_date || "EPSS n/a")}</span>`}
         </div>
       </article>`;
   }
@@ -1078,7 +1145,15 @@
     const box = document.getElementById("execSummaryBox");
     if (!box) return;
     const es = state.execSummary;
-    if (!es || !es.headline_fr) { box.innerHTML = ""; return; }
+    const campList = (state.campaigns && Array.isArray(state.campaigns.campaigns)) ? state.campaigns.campaigns : [];
+    const campStripHtml = campList.length
+      ? `<div class="camp-strip">
+          <span class="pill p-amb">Campagnes IA (${campList.length})</span>
+          ${campList.slice(0, 3).map(c => `<span title="${esc(c.summary_fr || "")}"><strong>${esc(c.title_fr)}</strong> <span class="muted">(${(c.cve_ids || []).length} CVE)</span></span>`).join("<span class='muted'>·</span>")}
+          <button type="button" class="btn btn-xs" style="margin-left:auto" data-tab="trends">Voir dans Tendances →</button>
+        </div>`
+      : "";
+    if (!es || !es.headline_fr) { box.innerHTML = campStripHtml; return; }
     const ts = es.generated_at ? es.generated_at.replace("T", " ").slice(0, 16) + " UTC" : "";
     const meta = [es.label || "Synthèse IA (à vérifier avec les preuves)", es.model || "", ts].filter(Boolean).join(" · ");
     const news = Array.isArray(es.whats_new_fr) ? es.whats_new_fr : [];
@@ -1099,6 +1174,7 @@
         ${newsHtml}
         ${watchHtml}
       </div>`}
+      ${campStripHtml}
     </div>`;
   }
 
@@ -1158,6 +1234,12 @@
     const aiProdChip = (sig.product.name === "Non identifié" && sig.ai_extraction && sig.ai_extraction.product_name)
       ? `<span class="chip" title="Extraction IA (source citée, non décisionnaire)">Produit (IA) : ${esc(sig.ai_extraction.product_name)}</span>`
       : "";
+    const aiContraChip = (sig.ai_contradiction && sig.ai_contradiction.has_contradiction)
+      ? `<span class="chip chip-hot" title="${esc(sig.ai_contradiction.summary_fr || "")}">⚠ Divergence IA</span>`
+      : "";
+    const aiPlayChip = (sig.ai_playbook && sig.ai_playbook.version_check_fr)
+      ? `<span class="chip" title="Fiche d'action SOC disponible dans l'analyse complète">SOC</span>`
+      : "";
     const titleText = sig.ai_summary ? sig.ai_summary.title_plain_fr : (sig.title_plain || sig.title);
     const titleHtml = sig.search_snippet ? sig.search_snippet : esc(titleText.slice(0, 120));
     const ep = sig.status_refs.epss;
@@ -1171,10 +1253,10 @@
 
     return `<tr class="sig-row ${laneCls}${selCls}" data-key="${esc(sig.signal_key)}">
       <td>
-        <div class="sig-key-line">${renderKeyLink(sig)}<span class="mono muted tnum">${esc(dt)}</span>${aiTag}</div>
+        <div class="sig-key-line">${renderKeyLink(sig)}<span class="mono muted tnum">${esc(dt)}</span>${aiTag}${aiPlayChip}</div>
         <div class="sig-title-cell">${titleHtml}</div>
         <div class="sig-sub-cell">${esc(sig.product.vendor || "Inconnu")} / <strong>${esc(sig.product.name || "Non identifié")}</strong> · ${sig.source_count} src</div>
-        ${(changes || wokeChip || contra || aiDiffChips || aiProdChip) ? `<div>${wokeChip}${changes}${aiDiffChips}${aiProdChip}${contra}</div>` : ""}
+        ${(changes || wokeChip || contra || aiDiffChips || aiProdChip || aiContraChip) ? `<div>${wokeChip}${changes}${aiDiffChips}${aiContraChip}${aiProdChip}${contra}</div>` : ""}
       </td>
       <td>
         <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">
@@ -1250,6 +1332,8 @@
           <div style="margin-top:3px"><strong>Impact :</strong> ${esc(sig.impact.why || "—")}</div>
           <div class="muted" style="margin-top:6px">${linkifyCves((sig.summary || "Aucun résumé source.").slice(0, 380))}</div>
         </div>
+        ${(sig.ai_contradiction && sig.ai_contradiction.has_contradiction) ? `<div class="contra-well"><strong>⚠ Divergence multi-sources (IA) :</strong> ${esc(sig.ai_contradiction.summary_fr || "")}</div>` : ""}
+        ${(sig.ai_playbook && sig.ai_playbook.version_check_fr) ? `<div class="playbook-well"><strong>Vérif. SOC (IA) :</strong> ${esc(sig.ai_playbook.version_check_fr)}</div>` : ""}
       </div>
 
       <div>
@@ -1419,6 +1503,29 @@
       ${aiExt.evidence_quote ? `<div class="muted" style="margin-top:4px">Source citée : « ${esc(aiExt.evidence_quote)} »</div>` : ""}
     </div>` : "";
 
+    const aiContra = sig.ai_contradiction;
+    const aiContraHtml = (aiContra && aiContra.has_contradiction)
+      ? `<div class="contra-well">
+          <div><strong>⚠ Divergence multi-sources (IA — sévérité ${esc(aiContra.severity || "medium")}) :</strong> ${esc(aiContra.summary_fr || "")}</div>
+          ${(aiContra.details || []).map(d => `<div class="contra-item">
+            <span class="mono"><strong>${esc(d.aspect || "")}</strong></span> —
+            <span class="mono">${esc(d.source_a)}</span> : « ${esc(d.claim_a_fr)} » vs
+            <span class="mono">${esc(d.source_b)}</span> : « ${esc(d.claim_b_fr)} »
+          </div>`).join("")}
+        </div>`
+      : "";
+
+    const aiPlay = sig.ai_playbook;
+    const aiPlaybookHtml = (aiPlay && aiPlay.version_check_fr)
+      ? `<div class="playbook-well">
+          <div class="well-label">${esc(aiPlay.label || "Fiche d'action SOC IA (sourcée)")}</div>
+          <div><strong>Vérification d'inventaire / version :</strong> ${linkifyCves(aiPlay.version_check_fr)}</div>
+          ${(aiPlay.detection_hints_fr || []).length ? `<div style="margin-top:6px"><strong>Pistes de détection :</strong><ul>${aiPlay.detection_hints_fr.map(h => `<li>${linkifyCves(h)}</li>`).join("")}</ul></div>` : ""}
+          ${(aiPlay.remediation_steps_fr || []).length ? `<div style="margin-top:6px"><strong>Remédiation / durcissement :</strong><ul>${aiPlay.remediation_steps_fr.map(h => `<li>${linkifyCves(h)}</li>`).join("")}</ul></div>` : ""}
+          ${aiPlay.evidence_quote ? `<div class="muted" style="margin-top:4px">Source citée : « ${esc(aiPlay.evidence_quote)} »</div>` : ""}
+        </div>`
+      : "";
+
     const changesHtml = (sig.changes_since_last_run || []).length
       ? `<div style="margin-bottom:10px">${sig.changes_since_last_run.map(c => `<span class="chip chip-amb">${esc(c.label)}</span>`).join("")}</div>`
       : "";
@@ -1509,7 +1616,7 @@
           ${tlHtml}
         </div>
         <div class="card">
-          <h2>Attribution, aval &amp; extraction IA</h2>
+          <h2>Attribution, divergences &amp; action SOC (IA)</h2>
           <div class="kv-row"><span class="kv-k">Produit racine</span><span class="kv-v">${esc(sig.product.vendor)} / ${esc(sig.product.name)}</span></div>
           <div class="kv-row"><span class="kv-k">Méthode d'attribution</span><span class="kv-v">${esc(sig.product.attribution_source || "—")}</span></div>
           <div class="kv-row"><span class="kv-k">Éditeurs aval</span><span class="kv-v">${esc((sig.product.downstream_vendors || []).join(", ") || "—")}</span></div>
@@ -1517,6 +1624,8 @@
           <div class="kv-row"><span class="kv-k">CPE</span><span class="kv-v">${esc(sig.product.cpe || "—")}</span></div>
           <div class="kv-row"><span class="kv-k">PURL</span><span class="kv-v">${esc(sig.product.purl || "—")}</span></div>
           ${contraHtml}
+          ${aiContraHtml}
+          ${aiPlaybookHtml}
           ${aiExtractHtml}
           <details style="margin-top:12px">
             <summary class="muted" style="cursor:pointer;font-weight:500">Provenance brute (JSON)</summary>
@@ -1985,7 +2094,50 @@
       <td class="tnum"><strong>${p.total}</strong></td>
     </tr>`).join("");
 
+    // 0a. Note hebdomadaire RSSI / COMEX (IA)
+    const wk = state.weeklyRssi;
+    const postCls = wk && wk.posture_level === "critical" ? "p-red" : wk && wk.posture_level === "elevated" ? "p-amb" : "p-ok";
+    const postLbl = wk && wk.posture_level === "critical" ? "Critique" : wk && wk.posture_level === "elevated" ? "Élevée" : "Vigilance";
+    const weeklyRssiHtml = (wk && wk.headline_fr)
+      ? `<div class="weekly-rssi-card">
+          <div class="exec-ai-head">
+            <div>
+              <div class="exec-ai-meta" style="color:var(--tertiary)">Note hebdomadaire RSSI / COMEX · ${esc(wk.iso_week || "")} · <span class="pill ${postCls}">${postLbl}</span> · ${esc(wk.model || "")}</div>
+              <div class="exec-ai-title">${linkifyCves(wk.headline_fr)}</div>
+            </div>
+            <button type="button" class="btn btn-sm" data-toggle-weekly="1">${state.weeklyCollapsed ? "▾ Déplier" : "▴ Réduire"}</button>
+          </div>
+          ${state.weeklyCollapsed ? "" : `<div class="exec-ai-body">
+            <p>${linkifyCves(wk.executive_summary_fr || "")}</p>
+            <div class="grid-2" style="margin-top:8px">
+              <div class="well"><strong>Risques majeurs de la semaine</strong><ul>${(wk.top_risks_fr || []).map(x => `<li>${linkifyCves(x)}</li>`).join("")}</ul></div>
+              <div class="well"><strong>Priorités semaine suivante</strong><ul>${(wk.strategic_actions_fr || []).map(x => `<li>${linkifyCves(x)}</li>`).join("")}</ul></div>
+            </div>
+          </div>`}
+        </div>`
+      : "";
+
+    // 0b. Campagnes thématiques corrélées (IA)
+    const campList = (state.campaigns && Array.isArray(state.campaigns.campaigns)) ? state.campaigns.campaigns : [];
+    const campaignsHtml = campList.length
+      ? `<div class="card">
+          <h2><span>Campagnes thématiques corrélées (IA)</span><span class="mono muted">${esc(state.campaigns.model || "")}</span></h2>
+          <div class="campaign-grid">${campList.map(c => `<article class="campaign-card${c.risk_level === "high" ? " risk-high" : ""}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+              <strong>${esc(c.title_fr)}</strong>
+              <span class="pill ${c.risk_level === "high" ? "p-red" : "p-amb"}">${c.risk_level === "high" ? "Risque élevé" : "À suivre"}</span>
+            </div>
+            <div class="muted">${esc(c.theme_fr || "")}</div>
+            <div style="font-size:12.5px">${linkifyCves(c.summary_fr || "")}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:4px">${(c.cve_ids || []).map(id => `<button type="button" class="chip kpi-pill-btn mono" data-open-sig="${esc(id)}">${esc(id)}</button>${nvdIcon(id)}`).join("")}</div>
+            ${c.action_fr ? `<div class="muted" style="margin-top:auto"><strong>Action :</strong> ${esc(c.action_fr)}</div>` : ""}
+          </article>`).join("")}</div>
+        </div>`
+      : "";
+
     document.getElementById("panel-trends").innerHTML = `
+      ${weeklyRssiHtml}
+      ${campaignsHtml}
       ${kpiHtml}
       <div class="card">
         <h2>
@@ -2064,6 +2216,273 @@
     document.getElementById("chkHideCtx").addEventListener("change", e => { state.hideContextTrend = e.target.checked; renderTrends(); });
   }
 
+  const FINOPS_TASK_FR = {
+    exec_summary: "Briefing exécutif 6 h",
+    signal_summary: "Résumés signaux",
+    diff_qualify: "Qualification diffs",
+    metadata_extract: "Extraction secours",
+    contradiction_check: "Contradictions sources",
+    campaign_correlation: "Corrélation campagnes",
+    soc_playbook: "Fiches action SOC",
+    weekly_rssi: "Note hebdo RSSI"
+  };
+
+  function fmtUsd(v, digits) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
+    const n = Number(v);
+    if (digits !== undefined) return "$" + n.toFixed(digits);
+    if (n === 0) return "$0.00";
+    if (n < 0.01) return "$" + n.toFixed(5);
+    if (n < 1) return "$" + n.toFixed(4);
+    return "$" + n.toFixed(2);
+  }
+  function fmtTok(n) {
+    const v = Number(n || 0);
+    if (v >= 1000000) return (v / 1000000).toFixed(2) + " M";
+    if (v >= 1000) return (v / 1000).toFixed(1) + " k";
+    return String(v);
+  }
+
+  function renderFinops() {
+    const panel = document.getElementById("panel-finops");
+    if (!panel) return;
+    const fo = state.finops;
+    if (!fo) {
+      panel.innerHTML = `<div class="card"><h2>FinOps IA &amp; suivi des dépenses</h2><p class="muted">Aucune télémétrie FinOps enregistrée pour le moment. Les données apparaîtront dès le prochain run avec crédits OpenRouter actifs.</p></div>`;
+      return;
+    }
+    const tot = fo.totals || {};
+    const td = tot.today || {};
+    const win = tot.window || {};
+    const at = tot.all_time || {};
+    const ce = tot.cache_efficiency || {};
+    const g = fo.guardrails || {};
+    const acct = fo.account_snapshot || null;
+
+    const dayPct = Math.min(100, Math.max(0, Number(g.daily_cost_pct || 0)));
+    const dayCls = dayPct >= 90 ? "danger" : dayPct >= 60 ? "warn" : "";
+    const moPct = Math.min(100, Math.max(0, Number(g.monthly_proj_pct || 0)));
+    const moCls = moPct >= 95 ? "danger" : moPct >= 70 ? "warn" : "";
+
+    const acctVal = acct
+      ? (acct.credits_remaining_usd != null
+          ? fmtUsd(acct.credits_remaining_usd, 2)
+          : (acct.key_usage_total_usd != null ? fmtUsd(acct.key_usage_total_usd, 4) : "—"))
+      : "—";
+    const acctSub = acct
+      ? [
+          acct.credits_remaining_usd != null ? `utilisé ${fmtUsd(acct.credits_used_usd, 4)} / ${fmtUsd(acct.credits_total_usd, 2)}` : `usage cumulé clé`,
+          acct.is_free_tier === false ? `<span class="pill p-ok">Crédits actifs</span>` : (acct.is_free_tier === true ? `<span class="pill p-amb">Palier gratuit</span>` : ""),
+          acct.captured_at ? `relevé ${esc(acct.captured_at.replace("T", " ").slice(0, 16))} UTC` : ""
+        ].filter(Boolean).join("<br>")
+      : "En attente du prochain relevé <code>/api/v1/key</code>";
+
+    const kpiHtml = `<div class="trend-kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Dépense du jour</div>
+        <div class="kpi-val">${fmtUsd(td.cost_usd || 0)}</div>
+        <div class="kpi-sub">
+          Coupe-circuit : <strong class="tnum">${fmtUsd(g.max_daily_cost_usd, 2)}/j</strong> (${Number(g.daily_cost_pct || 0).toFixed(1)} %)
+          <div class="finops-bar" style="margin:4px 0"><div class="finops-fill ${dayCls}" style="width:${dayPct.toFixed(1)}%"></div></div>
+          Appels : <strong class="tnum">${g.calls_today || 0} / ${g.max_calls_per_day || 250}</strong>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Dépense ${fo.window_days || 30} j &amp; projection</div>
+        <div class="kpi-val">${fmtUsd(win.cost_usd || 0)}</div>
+        <div class="kpi-sub">
+          Proj. 30 j : <strong class="tnum">${fmtUsd(tot.projected_monthly_usd || 0, 3)}</strong> / ${fmtUsd(g.monthly_budget_usd, 2)}
+          <div class="finops-bar" style="margin:4px 0"><div class="finops-fill ${moCls}" style="width:${moPct.toFixed(1)}%"></div></div>
+          Cumul historique : <strong class="tnum">${fmtUsd(at.cost_usd || 0)}</strong>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">${acct && acct.credits_remaining_usd != null ? "Solde OpenRouter" : "Usage clé OpenRouter"}</div>
+        <div class="kpi-val">${acctVal}</div>
+        <div class="kpi-sub">${acctSub}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Volume tokens (${fo.window_days || 30} j)</div>
+        <div class="kpi-val">${fmtTok(win.total_tokens || 0)}</div>
+        <div class="kpi-sub">
+          Entrée : <strong class="tnum">${fmtTok(win.prompt_tokens || 0)}</strong> · Sortie : <strong class="tnum">${fmtTok(win.completion_tokens || 0)}</strong><br>
+          Cache prompt : <strong class="tnum">${fmtTok(win.cached_tokens || 0)}</strong><br>
+          Moy./appel : <strong class="tnum">${fmtUsd(win.avg_cost_per_call_usd || 0)}</strong> · ${win.avg_latency_ms || 0} ms
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Efficacité cache input_hash</div>
+        <div class="kpi-val">${Number(ce.hit_rate_pct || 0).toFixed(1)} %</div>
+        <div class="kpi-sub">
+          Appels évités : <strong class="tnum">${ce.cache_hits || 0}</strong> / ${(ce.cache_hits || 0) + (ce.calls_made || 0)}<br>
+          Économie estimée : <strong class="tnum text-pri">${fmtUsd(ce.estimated_saved_usd || 0)}</strong>
+        </div>
+      </div>
+    </div>`;
+
+    // Série journalière 30j (Coût / Tokens / Appels)
+    const series = fo.daily_series || [];
+    const metric = state.finopsMetric || "cost";
+    const valOf = d => metric === "tokens" ? Number(d.total_tokens || 0) : metric === "calls" ? Number(d.calls || 0) : Number(d.cost_usd || 0);
+    const maxV = Math.max(metric === "cost" ? 0.0005 : 1, ...series.map(valOf));
+    const fmtAxis = v => metric === "cost" ? fmtUsd(v) : metric === "tokens" ? fmtTok(v) : String(Math.round(v));
+    const barCol = metric === "cost" ? "var(--secondary)" : metric === "tokens" ? "var(--tertiary)" : "var(--primary)";
+
+    const BW = 900, BH = 225, PL = 62, PR = 18, PT = 22, PB = 34;
+    const pw = BW - PL - PR, ph = BH - PT - PB;
+    const step = pw / Math.max(1, series.length);
+    const barW = Math.max(4, step - 4);
+    const lblEvery = series.length <= 14 ? 1 : 3;
+    let cSvg = `<svg viewBox="0 0 ${BW} ${BH}" width="100%" style="max-height:240px">`;
+    [0, 0.5, 1].forEach(frac => {
+      const val = maxV * frac;
+      const yy = PT + ph - frac * ph;
+      if (frac > 0) cSvg += `<line x1="${PL}" y1="${yy.toFixed(1)}" x2="${BW - PR}" y2="${yy.toFixed(1)}" stroke="var(--outline-variant)" stroke-dasharray="3 3"/>`;
+      cSvg += `<text x="${PL - 8}" y="${(yy + 3.5).toFixed(1)}" fill="var(--on-surface-variant)" font-size="9.5" text-anchor="end">${esc(fmtAxis(val))}</text>`;
+    });
+    cSvg += `<line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + ph}" stroke="var(--outline)"/>`;
+    cSvg += `<line x1="${PL}" y1="${PT + ph}" x2="${BW - PR}" y2="${PT + ph}" stroke="var(--outline)"/>`;
+    series.forEach((d, idx) => {
+      const v = valOf(d);
+      const bx = PL + idx * step + 2;
+      if (v > 0) {
+        const hh = Math.max(2, (v / maxV) * ph);
+        const yy = PT + ph - hh;
+        cSvg += `<rect x="${bx.toFixed(1)}" y="${yy.toFixed(1)}" width="${barW.toFixed(1)}" height="${hh.toFixed(1)}" rx="2" fill="${barCol}"><title>${esc(d.date)} · ${fmtUsd(d.cost_usd)} · ${d.calls} appel(s) · ${fmtTok(d.total_tokens)} tok</title></rect>`;
+      }
+      if (idx % lblEvery === 0 || idx === series.length - 1) {
+        cSvg += `<text x="${(bx + barW / 2).toFixed(1)}" y="${PT + ph + 16}" fill="var(--on-surface-variant)" font-size="9.5" text-anchor="middle">${esc(d.date.slice(5))}</text>`;
+      }
+    });
+    cSvg += `</svg>`;
+
+    // Répartition par brique IA
+    const byTask = fo.by_task || [];
+    const maxTaskCost = Math.max(0.00001, ...byTask.map(t => Number(t.cost_usd || 0)));
+    const taskHtml = byTask.length
+      ? byTask.map(t => {
+          const pct = Math.min(100, (Number(t.cost_usd || 0) / maxTaskCost) * 100);
+          return `<div class="finops-row">
+            <div><strong>${esc(FINOPS_TASK_FR[t.task_type] || t.task_type)}</strong><div class="muted tnum">${t.calls} appel(s) · ${fmtTok(t.total_tokens)} tok</div></div>
+            <div class="finops-bar"><div class="finops-fill" style="width:${(t.cost_usd > 0 ? Math.max(3, pct) : 0).toFixed(1)}%"></div></div>
+            <div class="mono tnum" style="text-align:right"><strong>${fmtUsd(t.cost_usd)}</strong><div class="muted">${t.avg_latency_ms} ms</div></div>
+          </div>`;
+        }).join("")
+      : `<p class="muted">Aucun appel LLM journalisé sur la période.</p>`;
+
+    // Répartition par modèle + Garde-fous FinOps
+    const byModel = fo.by_model || [];
+    const modelRows = byModel.map(m => `<tr>
+      <td class="mono">${esc(m.model)}</td>
+      <td class="tnum">${m.calls}</td>
+      <td class="tnum">${fmtTok(m.total_tokens)}</td>
+      <td class="tnum">${m.avg_latency_ms} ms</td>
+      <td class="mono tnum"><strong>${fmtUsd(m.cost_usd)}</strong></td>
+    </tr>`).join("");
+
+    const breakerBadge = g.daily_breaker_triggered
+      ? `<span class="pill p-red">Coupe-circuit actif</span>`
+      : `<span class="pill p-ok">Opérationnel</span>`;
+
+    // Coût par run
+    const runRows = (fo.recent_runs || []).map(r => `<tr>
+      <td class="mono">${esc(r.run_id)}</td>
+      <td class="mono tnum">${esc(String(r.recorded_at || "").replace("T", " ").slice(0, 16))}</td>
+      <td class="tnum">${r.calls_made}</td>
+      <td class="tnum">${r.cache_hits}</td>
+      <td class="mono tnum"><strong>${fmtUsd(r.cost_usd)}</strong></td>
+      <td class="mono tnum text-pri">${fmtUsd(r.estimated_saved_usd)}</td>
+    </tr>`).join("");
+
+    // Journal des 50 derniers appels
+    const tf = state.finopsTaskFilter || "all";
+    const allCalls = fo.recent_calls || [];
+    const filteredCalls = tf === "all" ? allCalls : allCalls.filter(c => c.task_type === tf);
+    const callRows = filteredCalls.map(c => {
+      const sk = c.signal_key || "";
+      const skHtml = sk
+        ? `<button type="button" class="chip kpi-pill-btn mono" data-open-sig="${esc(sk)}">${esc(sk.length > 24 ? sk.slice(0, 23) + "…" : sk)}</button>`
+        : `<span class="muted">—</span>`;
+      const stCls = c.status === "ok" ? "p-ok" : c.status === "rate_limited" ? "p-amb" : "p-red";
+      return `<tr>
+        <td class="mono tnum">${esc(String(c.called_at || "").replace("T", " ").slice(5, 19))}</td>
+        <td>${esc(FINOPS_TASK_FR[c.task_type] || c.task_type)}</td>
+        <td>${skHtml}</td>
+        <td class="mono">${esc(c.model_used || c.model_requested || "—")}</td>
+        <td><span class="pill ${stCls}">${esc(c.status)}</span></td>
+        <td class="tnum">${fmtTok(c.prompt_tokens)} / ${fmtTok(c.completion_tokens)}</td>
+        <td class="tnum">${c.latency_ms || 0} ms</td>
+        <td class="mono tnum" title="Source coût : ${esc(c.cost_source || "")}"><strong>${fmtUsd(c.cost_usd)}</strong></td>
+      </tr>`;
+    }).join("");
+
+    const taskFilterBtns = [
+      ["all", "Toutes"],
+      ["exec_summary", "Briefing"],
+      ["signal_summary", "Signaux"],
+      ["diff_qualify", "Diffs"],
+      ["contradiction_check", "Diverg."],
+      ["campaign_correlation", "Campagnes"],
+      ["soc_playbook", "SOC"],
+      ["weekly_rssi", "RSSI"]
+    ].map(([k, lbl]) => `<button type="button" class="seg-btn${tf === k ? " active" : ""}" data-finops-task="${k}">${lbl}</button>`).join("");
+
+    panel.innerHTML = `
+      <div class="card" style="padding:16px 20px">
+        <h2 style="margin:0">
+          <span>FinOps IA — suivi des dépenses &amp; tokens</span>
+          <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="mono muted">${esc(g.active_model || "anthropic/claude-haiku-5.5")}</span>
+            ${breakerBadge}
+          </span>
+        </h2>
+        <div class="muted" style="margin-top:4px">Comptabilité exacte via <code>usage.cost</code> OpenRouter (repli tarifaire publié si absent). Aucun label ni fragment de clé n'est stocké.</div>
+      </div>
+      ${kpiHtml}
+      <div class="card">
+        <h2>
+          <span>Évolution journalière (${fo.window_days || 30} j)</span>
+          <div class="seg-group">
+            <button type="button" class="seg-btn${metric === "cost" ? " active" : ""}" data-finops-metric="cost">Coût ($)</button>
+            <button type="button" class="seg-btn${metric === "tokens" ? " active" : ""}" data-finops-metric="tokens">Tokens</button>
+            <button type="button" class="seg-btn${metric === "calls" ? " active" : ""}" data-finops-metric="calls">Appels</button>
+          </div>
+        </h2>
+        <div class="chart-well">${cSvg}</div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h2><span>Répartition par brique IA</span></h2>
+          ${taskHtml}
+        </div>
+        <div class="card">
+          <h2><span>Modèles &amp; garde-fous FinOps</span></h2>
+          <div class="kv-row"><span class="kv-k">Modèle principal</span><span class="kv-v">${esc(g.active_model || "—")}</span></div>
+          <div class="kv-row"><span class="kv-k">Coupe-circuit coût / jour</span><span class="kv-v">${fmtUsd(g.max_daily_cost_usd, 2)} / jour</span></div>
+          <div class="kv-row"><span class="kv-k">Plafond appels / jour</span><span class="kv-v">${g.max_calls_per_day || 250} appels / jour</span></div>
+          <div class="kv-row"><span class="kv-k">Budget mensuel cible</span><span class="kv-v">${fmtUsd(g.monthly_budget_usd, 2)} / mois</span></div>
+          <div class="table-scroll" style="margin-top:12px">
+            <table><thead><tr><th>Modèle</th><th>Appels</th><th>Tokens</th><th>Latence</th><th>Coût</th></tr></thead><tbody>${modelRows || '<tr><td colspan="5" class="muted">Aucune donnée.</td></tr>'}</tbody></table>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h2><span>Coût &amp; économies par run</span><span class="muted">20 derniers runs</span></h2>
+        <div class="table-scroll">
+          <table><thead><tr><th>Run</th><th>Date (UTC)</th><th>Appels</th><th>Cache hits</th><th>Coût réel</th><th>Économies est.</th></tr></thead><tbody>${runRows || '<tr><td colspan="6" class="muted">Aucun run FinOps enregistré.</td></tr>'}</tbody></table>
+        </div>
+      </div>
+      <div class="card">
+        <h2>
+          <span>Journal des appels LLM (${filteredCalls.length})</span>
+          <div class="seg-group" style="flex-wrap:wrap">${taskFilterBtns}</div>
+        </h2>
+        <div class="table-scroll">
+          <table class="lifecycle-table"><thead><tr><th>Date</th><th>Brique</th><th>Signal</th><th>Modèle</th><th>Statut</th><th>Tokens (in/out)</th><th>Latence</th><th>Coût</th></tr></thead><tbody>${callRows || '<tr><td colspan="8" class="muted">Aucun appel correspondant.</td></tr>'}</tbody></table>
+        </div>
+      </div>`;
+  }
+
   // Event delegation (zéro onclick inline pour CSP stricte)
   document.addEventListener("click", e => {
     if (e.target.closest("a[data-ext='1']")) return;
@@ -2071,6 +2490,11 @@
     if (navBtn) { switchTab(navBtn.dataset.tab); return; }
     if (e.target.closest("[data-back-radar]")) { switchTab("triage"); return; }
     if (e.target.closest("[data-toggle-exec]")) { state.execCollapsed = !state.execCollapsed; renderExecSummary(); return; }
+    if (e.target.closest("[data-toggle-weekly]")) { state.weeklyCollapsed = !state.weeklyCollapsed; renderTrends(); return; }
+    const fmBtn = e.target.closest("[data-finops-metric]");
+    if (fmBtn) { state.finopsMetric = fmBtn.dataset.finopsMetric; renderFinops(); return; }
+    const ftBtn = e.target.closest("[data-finops-task]");
+    if (ftBtn) { state.finopsTaskFilter = ftBtn.dataset.finopsTask; renderFinops(); return; }
     const twBtn = e.target.closest("[data-trend-win]");
     if (twBtn) { state.trendWindow = Number(twBtn.dataset.trendWin) || 14; renderTrends(); return; }
     const dmBtn = e.target.closest("[data-trend-dmode]");

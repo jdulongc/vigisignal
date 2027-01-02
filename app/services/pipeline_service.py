@@ -1051,29 +1051,56 @@ class PipelineService:
         for s in signals_v3:
             lanes[s["lane"]] = lanes.get(s["lane"], 0) + 1
 
-        # 7. Couche IA strictement non décisionnaire (sous quota journalier dur)
+        # 7. Couche IA strictement non décisionnaire (double coupe-circuit appels + USD/jour)
         llm_stats: dict[str, Any] = {
             "enabled": False,
             "generated": 0,
             "cached": 0,
             "provider": None,
+            "model": None,
             "exec_summary_status": "disabled",
             "diffs_qualified": 0,
             "extractions_generated": 0,
             "extractions_cached": 0,
+            "contradictions_checked": 0,
+            "contradictions_found": 0,
+            "campaigns_count": 0,
+            "playbooks_generated": 0,
+            "weekly_rssi_status": "disabled",
+            "run_cost_usd": 0.0,
+            "today_cost_usd": 0.0,
         }
         if not skip_llm:
             from app.services.llm_summarizer import (
+                analyze_multisource_contradictions,
+                correlate_campaigns,
+                effective_llm_interval,
                 extract_missing_metadata,
+                fetch_openrouter_account_snapshot,
                 generate_exec_summary,
+                generate_soc_playbooks,
+                generate_weekly_rssi_brief,
                 qualify_advisory_diffs,
             )
-            pace = self.settings.llm_min_interval_seconds
-            # 7a. Qualification IA des diffs silencieux d'avis éditeur (max 3/run)
-            diff_res = await qualify_advisory_diffs(self.settings, self.repo, signals_v3)
+            pace = effective_llm_interval(self.settings)
+
+            # 7a. Qualification IA des diffs silencieux d'avis éditeur
+            diff_res = await qualify_advisory_diffs(self.settings, self.repo, signals_v3, run_id=run_id)
             if diff_res.get("attempts", 0) > 0 and pace > 0:
                 await asyncio.sleep(pace)
-            # 7b. Briefing exécutif IA (prioritaire, enrichi des diffs qualifiés non éditoriaux)
+
+            # 7b. Détection IA des contradictions multi-sources
+            contra_res = await analyze_multisource_contradictions(self.settings, self.repo, signals_v3, run_id=run_id)
+            if contra_res.get("attempts", 0) > 0 and pace > 0:
+                await asyncio.sleep(pace)
+
+            # 7c. Corrélation IA de campagnes thématiques
+            camp_res = await correlate_campaigns(self.settings, self.repo, signals_v3, run_id=run_id)
+            campaigns_list = camp_res.get("campaigns") or []
+            if camp_res.get("status") == "generated" and pace > 0:
+                await asyncio.sleep(pace)
+
+            # 7d. Briefing exécutif IA (prioritaire, enrichi des diffs, campagnes et contradictions)
             exec_banners = [
                 {"feed": rf, "message": f"Flux de référence {rf.upper()} en retard (> {self.settings.reference_stale_hours} h)"}
                 for rf, st in ref_freshness.items()
@@ -1089,21 +1116,83 @@ class PipelineService:
                 banners=exec_banners,
                 is_first_run=is_first_run,
                 qualified_diffs=diff_res.get("non_editorial") or [],
+                campaigns=campaigns_list,
+                contradictions_found=int(contra_res.get("found") or 0),
             )
             if exec_res["status"] not in ("disabled", "cached_unchanged", "quota_exhausted") and pace > 0:
                 await asyncio.sleep(pace)
-            # 7c. Résumés opérationnels (+ exposition / mitigation dans le même appel)
-            llm_stats = await summarize_top_signals(self.settings, self.repo, signals_v3)
+
+            # 7e. Résumés opérationnels (+ exposition / mitigation dans le même appel)
+            llm_stats = await summarize_top_signals(self.settings, self.repo, signals_v3, run_id=run_id)
             if llm_stats.get("attempts", 0) > 0 and pace > 0:
                 await asyncio.sleep(pace)
-            # 7d. Extraction structurée de secours (pré-CVE / Non identifié / impact inconnu)
-            ext_res = await extract_missing_metadata(self.settings, self.repo, signals_v3)
+
+            # 7f. Extraction structurée de secours (pré-CVE / Non identifié / impact inconnu)
+            ext_res = await extract_missing_metadata(self.settings, self.repo, signals_v3, run_id=run_id)
+            if ext_res.get("attempts", 0) > 0 and pace > 0:
+                await asyncio.sleep(pace)
+
+            # 7g. Fiches d'action SOC / détection sourcées verbatim
+            play_res = await generate_soc_playbooks(self.settings, self.repo, signals_v3, run_id=run_id)
+            if play_res.get("attempts", 0) > 0 and pace > 0:
+                await asyncio.sleep(pace)
+
+            # 7h. Note hebdomadaire RSSI / COMEX (1 appel par semaine ISO)
+            from app.services.metrics_service import MetricsService
+            wk_trends = MetricsService(self.repo).get_trends()
+            weekly_res = await generate_weekly_rssi_brief(
+                self.settings,
+                self.repo,
+                signals_v3,
+                trends=wk_trends,
+                campaigns=campaigns_list,
+                run_id=run_id,
+            )
+
+            # 7i. Comptabilité FinOps par run & snapshot solde OpenRouter
             today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            run_agg = self.repo.get_llm_run_aggregates(run_id)
+            run_calls = int(run_agg.get("calls") or 0)
+            run_cost = float(run_agg.get("cost_usd") or 0.0)
+            total_cache_hits = (
+                int(exec_res.get("cached") or 0)
+                + int(llm_stats.get("cached") or 0)
+                + int(ext_res.get("cached") or 0)
+                + int(contra_res.get("cached") or 0)
+                + int(camp_res.get("cached") or 0)
+                + int(play_res.get("cached") or 0)
+                + int(weekly_res.get("cached") or 0)
+            )
+            avg_call_cost = (run_cost / run_calls) if run_calls > 0 else 0.00025
+            estimated_saved = round(total_cache_hits * avg_call_cost, 6)
+            self.repo.record_llm_run_finops(
+                {
+                    "run_id": run_id,
+                    "recorded_at": clock_iso,
+                    "calls_made": run_calls,
+                    "cache_hits": total_cache_hits,
+                    "cost_usd": run_cost,
+                    "estimated_saved_usd": estimated_saved,
+                }
+            )
+            await fetch_openrouter_account_snapshot(self.settings, self.repo)
+
             llm_stats["exec_summary_status"] = exec_res["status"]
             llm_stats["diffs_qualified"] = diff_res.get("qualified", 0)
             llm_stats["extractions_generated"] = ext_res.get("generated", 0)
             llm_stats["extractions_cached"] = ext_res.get("cached", 0)
+            llm_stats["contradictions_checked"] = contra_res.get("checked", 0)
+            llm_stats["contradictions_found"] = contra_res.get("found", 0)
+            llm_stats["campaigns_count"] = len(campaigns_list)
+            llm_stats["campaigns_status"] = camp_res.get("status", "n/a")
+            llm_stats["playbooks_generated"] = play_res.get("generated", 0)
+            llm_stats["playbooks_cached"] = play_res.get("cached", 0)
+            llm_stats["weekly_rssi_status"] = weekly_res.get("status", "n/a")
             llm_stats["calls_today"] = self.repo.get_llm_daily_calls(today_str)
+            llm_stats["run_calls"] = run_calls
+            llm_stats["run_cost_usd"] = round(run_cost, 6)
+            llm_stats["today_cost_usd"] = round(self.repo.get_llm_daily_cost_usd(today_str), 6)
+            llm_stats["max_daily_cost_usd"] = float(self.settings.llm_max_daily_cost_usd)
 
         # 8. Persister signaux actifs (purge zombies), snapshots v3 et run_manifest
         self.repo.replace_active_signals_v3(signals_v3, run_id, clock_iso)

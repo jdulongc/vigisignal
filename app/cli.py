@@ -56,11 +56,18 @@ def cmd_collect(args: argparse.Namespace) -> None:
     if report["llm"]["enabled"]:
         lm = report["llm"]
         print(
-            f"LLM ({lm['provider']}) : exec={lm.get('exec_summary_status', 'n/a')} | "
+            f"LLM ({lm['provider']} / {lm.get('model') or 'n/a'}) : "
+            f"exec={lm.get('exec_summary_status', 'n/a')} | "
             f"diffs={lm.get('diffs_qualified', 0)} | "
-            f"signaux={lm['generated']} générés, {lm['cached']} en cache | "
-            f"extract={lm.get('extractions_generated', 0)} générés, {lm.get('extractions_cached', 0)} en cache | "
-            f"quota={lm.get('calls_today', 0)}/{lm.get('max_per_day', 30)}"
+            f"contra={lm.get('contradictions_found', 0)}/{lm.get('contradictions_checked', 0)} | "
+            f"camp={lm.get('campaigns_count', 0)} ({lm.get('campaigns_status', 'n/a')}) | "
+            f"signaux={lm['generated']}+{lm['cached']}c | "
+            f"extract={lm.get('extractions_generated', 0)}+{lm.get('extractions_cached', 0)}c | "
+            f"soc={lm.get('playbooks_generated', 0)}+{lm.get('playbooks_cached', 0)}c | "
+            f"rssi={lm.get('weekly_rssi_status', 'n/a')} | "
+            f"quota={lm.get('calls_today', 0)}/{lm.get('max_per_day', 250)} | "
+            f"cost_run=${lm.get('run_cost_usd', 0.0):.5f} | "
+            f"today=${lm.get('today_cost_usd', 0.0):.5f}/${lm.get('max_daily_cost_usd', 0.50):.2f}"
         )
     for r in sorted(report["source_runs"], key=lambda x: x["duration_ms"], reverse=True):
         flag = "CACHE" if r["cached_304"] else r["status"].upper()

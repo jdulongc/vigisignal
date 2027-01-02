@@ -133,6 +133,31 @@ def render_brief_markdown(signals: list[dict[str, Any]], health: dict[str, Any])
             lines.append(f"**À surveiller (24–72 h)** : {_linkify_cves_md(exec_sum['watch_focus_fr'])}")
             lines.append("")
 
+    camp_obj = health.get("campaigns") or {}
+    camp_list = camp_obj.get("campaigns") if isinstance(camp_obj, dict) else []
+    if camp_list:
+        lines.extend(["## Campagnes thématiques corrélées (IA)", ""])
+        for c in camp_list:
+            cids = ", ".join(_linkify_cves_md(x) for x in (c.get("cve_ids") or []))
+            lines.append(f"- **{c.get('title_fr', '')}** ({c.get('theme_fr', '')}) — {c.get('summary_fr', '')} [{cids}]")
+        lines.append("")
+
+    weekly = health.get("weekly_rssi") or {}
+    if isinstance(weekly, dict) and weekly.get("headline_fr"):
+        lines.extend([
+            f"## Note hebdomadaire RSSI / COMEX ({weekly.get('iso_week', '')})",
+            "",
+            f"*Posture : `{weekly.get('posture_level', '')}` · `{weekly.get('model', '')}`*",
+            "",
+            f"**{_linkify_cves_md(weekly['headline_fr'])}**",
+            "",
+            _linkify_cves_md(weekly.get("executive_summary_fr") or ""),
+            "",
+        ])
+        for r in (weekly.get("top_risks_fr") or [])[:5]:
+            lines.append(f"- {_linkify_cves_md(str(r))}")
+        lines.append("")
+
     if health.get("banners"):
         lines.append("## ⚠ Alertes de fraîcheur / qualité des données")
         lines.append("")

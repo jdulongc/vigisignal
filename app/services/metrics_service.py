@@ -34,11 +34,19 @@ class MetricsService:
         self,
         repo: V3Repository,
         reference_stale_hours: int = 24,
-        max_llm_calls_per_day: int = 45,
+        max_llm_calls_per_day: int = 250,
+        max_llm_daily_cost_usd: float = 0.50,
+        monthly_budget_usd: float = 2.00,
+        active_model: str = "anthropic/claude-haiku-5.5",
+        active_provider: str = "openrouter",
     ) -> None:
         self.repo = repo
         self.reference_stale_hours = reference_stale_hours
         self.max_llm_calls_per_day = max_llm_calls_per_day
+        self.max_llm_daily_cost_usd = max_llm_daily_cost_usd
+        self.monthly_budget_usd = monthly_budget_usd
+        self.active_model = active_model
+        self.active_provider = active_provider
 
     def get_health_report(self, now: datetime | None = None) -> dict[str, Any]:
         ref_now = now or datetime.now(timezone.utc)
@@ -154,9 +162,15 @@ class MetricsService:
             "tool_metrics_by_rules": rules_metrics,
             "recent_runs": manifests,
             "exec_summary": self.repo.get_latest_exec_summary(),
+            "campaigns": self.repo.get_latest_ai_campaigns(),
+            "weekly_rssi": self.repo.get_latest_weekly_rssi_brief(),
             "llm_quota": {
                 "calls_today": self.repo.get_llm_daily_calls(ref_now.strftime("%Y-%m-%d")),
                 "max_per_day": self.max_llm_calls_per_day,
+                "cost_today_usd": round(self.repo.get_llm_daily_cost_usd(ref_now.strftime("%Y-%m-%d")), 6),
+                "max_daily_cost_usd": float(self.max_llm_daily_cost_usd),
+                "monthly_budget_usd": float(self.monthly_budget_usd),
+                "active_model": self.active_model,
             },
         }
 
@@ -837,3 +851,207 @@ class MetricsService:
             },
             "lifecycle": lifecycle,
         }
+
+    def get_finops_report(self, now: datetime | None = None, days: int = 30) -> dict[str, Any]:
+        """Agrège les dépenses IA, tokens, efficacité du cache, solde OpenRouter et garde-fous FinOps."""
+        ref_now = now or datetime.now(timezone.utc)
+        today_str = ref_now.strftime("%Y-%m-%d")
+        win = max(7, min(90, int(days)))
+        since_win = (ref_now - timedelta(days=win - 1)).strftime("%Y-%m-%d")
+        since_7 = (ref_now - timedelta(days=6)).strftime("%Y-%m-%d")
+
+        logs = self.repo.list_llm_call_logs(since_date=since_win, limit=10000)
+        all_time = self.repo.get_llm_all_time_totals()
+        cache_totals = self.repo.get_llm_cache_totals()
+        account_snap = self.repo.get_latest_llm_account_snapshot()
+        recent_runs = self.repo.list_llm_run_finops(limit=20)
+        recent_calls = self.repo.list_recent_llm_calls(limit=50)
+
+        def _agg(rows: list[dict[str, Any]]) -> dict[str, Any]:
+            calls = len(rows)
+            ok = sum(1 for r in rows if r.get("status") == "ok")
+            err = calls - ok
+            pt = sum(int(r.get("prompt_tokens") or 0) for r in rows)
+            ct = sum(int(r.get("completion_tokens") or 0) for r in rows)
+            cat = sum(int(r.get("cached_tokens") or 0) for r in rows)
+            tt = sum(int(r.get("total_tokens") or 0) for r in rows)
+            cost = sum(float(r.get("cost_usd") or 0.0) for r in rows)
+            lats = [int(r.get("latency_ms") or 0) for r in rows if int(r.get("latency_ms") or 0) > 0]
+            return {
+                "calls": calls,
+                "ok_calls": ok,
+                "error_calls": err,
+                "prompt_tokens": pt,
+                "completion_tokens": ct,
+                "cached_tokens": cat,
+                "total_tokens": tt,
+                "cost_usd": round(cost, 6),
+                "avg_cost_per_call_usd": round(cost / calls, 6) if calls > 0 else 0.0,
+                "avg_latency_ms": int(round(sum(lats) / len(lats))) if lats else 0,
+            }
+
+        today_rows = [r for r in logs if str(r.get("usage_date") or "")[:10] == today_str]
+        d7_rows = [r for r in logs if str(r.get("usage_date") or "")[:10] >= since_7]
+        today_agg = _agg(today_rows)
+        d7_agg = _agg(d7_rows)
+        win_agg = _agg(logs)
+
+        # Projection mensuelle basée sur la moyenne active (7 derniers jours, sinon fenêtre)
+        active_days_7 = len({str(r.get("usage_date") or "")[:10] for r in d7_rows})
+        if d7_agg["cost_usd"] > 0 and active_days_7 > 0:
+            projected_monthly = round((d7_agg["cost_usd"] / max(1, active_days_7)) * 30.0, 4)
+        else:
+            active_days_w = len({str(r.get("usage_date") or "")[:10] for r in logs})
+            projected_monthly = (
+                round((win_agg["cost_usd"] / max(1, active_days_w)) * 30.0, 4) if active_days_w > 0 else 0.0
+            )
+
+        # Série journalière sur `win` jours (pour graphe SVG Coût / Tokens / Appels)
+        day_buckets: dict[str, dict[str, Any]] = {}
+        for i in range(win - 1, -1, -1):
+            d = (ref_now - timedelta(days=i)).strftime("%Y-%m-%d")
+            day_buckets[d] = {
+                "date": d,
+                "calls": 0,
+                "ok_calls": 0,
+                "error_calls": 0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "cached_tokens": 0,
+                "total_tokens": 0,
+                "cost_usd": 0.0,
+            }
+        for r in logs:
+            d = str(r.get("usage_date") or "")[:10]
+            if d in day_buckets:
+                b = day_buckets[d]
+                b["calls"] += 1
+                if r.get("status") == "ok":
+                    b["ok_calls"] += 1
+                else:
+                    b["error_calls"] += 1
+                b["prompt_tokens"] += int(r.get("prompt_tokens") or 0)
+                b["completion_tokens"] += int(r.get("completion_tokens") or 0)
+                b["cached_tokens"] += int(r.get("cached_tokens") or 0)
+                b["total_tokens"] += int(r.get("total_tokens") or 0)
+                b["cost_usd"] += float(r.get("cost_usd") or 0.0)
+        daily_series = [{**b, "cost_usd": round(b["cost_usd"], 6)} for b in day_buckets.values()]
+
+        # Répartition par brique IA et par modèle
+        task_map: dict[str, dict[str, Any]] = defaultdict(lambda: {"task_type": "", "calls": 0, "ok_calls": 0, "total_tokens": 0, "cost_usd": 0.0, "lat_sum": 0, "lat_n": 0})
+        model_map: dict[str, dict[str, Any]] = defaultdict(lambda: {"model": "", "calls": 0, "ok_calls": 0, "total_tokens": 0, "cost_usd": 0.0, "lat_sum": 0, "lat_n": 0})
+        for r in logs:
+            tk = str(r.get("task_type") or "unknown")
+            t = task_map[tk]
+            t["task_type"] = tk
+            t["calls"] += 1
+            if r.get("status") == "ok":
+                t["ok_calls"] += 1
+            t["total_tokens"] += int(r.get("total_tokens") or 0)
+            t["cost_usd"] += float(r.get("cost_usd") or 0.0)
+            lm = int(r.get("latency_ms") or 0)
+            if lm > 0:
+                t["lat_sum"] += lm
+                t["lat_n"] += 1
+
+            mk = str(r.get("model_used") or r.get("model_requested") or "unknown")
+            m = model_map[mk]
+            m["model"] = mk
+            m["calls"] += 1
+            if r.get("status") == "ok":
+                m["ok_calls"] += 1
+            m["total_tokens"] += int(r.get("total_tokens") or 0)
+            m["cost_usd"] += float(r.get("cost_usd") or 0.0)
+            if lm > 0:
+                m["lat_sum"] += lm
+                m["lat_n"] += 1
+
+        by_task = sorted(
+            [
+                {
+                    "task_type": t["task_type"],
+                    "calls": t["calls"],
+                    "ok_calls": t["ok_calls"],
+                    "total_tokens": t["total_tokens"],
+                    "cost_usd": round(t["cost_usd"], 6),
+                    "avg_latency_ms": int(round(t["lat_sum"] / t["lat_n"])) if t["lat_n"] else 0,
+                }
+                for t in task_map.values()
+            ],
+            key=lambda x: (x["cost_usd"], x["calls"]),
+            reverse=True,
+        )
+        by_model = sorted(
+            [
+                {
+                    "model": m["model"],
+                    "calls": m["calls"],
+                    "ok_calls": m["ok_calls"],
+                    "total_tokens": m["total_tokens"],
+                    "cost_usd": round(m["cost_usd"], 6),
+                    "avg_latency_ms": int(round(m["lat_sum"] / m["lat_n"])) if m["lat_n"] else 0,
+                }
+                for m in model_map.values()
+            ],
+            key=lambda x: (x["cost_usd"], x["calls"]),
+            reverse=True,
+        )
+
+        tot_made = int(cache_totals.get("calls_made") or 0)
+        tot_hits = int(cache_totals.get("cache_hits") or 0)
+        cache_rate = round((tot_hits / (tot_made + tot_hits)) * 100.0, 1) if (tot_made + tot_hits) > 0 else 0.0
+
+        daily_calls_used = self.repo.get_llm_daily_calls(today_str)
+        daily_cost_used = today_agg["cost_usd"]
+        daily_cost_cap = float(self.max_llm_daily_cost_usd)
+        monthly_budget = float(self.monthly_budget_usd)
+
+        return {
+            "generated_at": ref_now.replace(microsecond=0).isoformat(),
+            "window_days": win,
+            "account_snapshot": account_snap,
+            "totals": {
+                "today": today_agg,
+                "days_7": d7_agg,
+                "window": win_agg,
+                "all_time": {
+                    "calls": int(all_time.get("calls") or 0),
+                    "ok_calls": int(all_time.get("ok_calls") or 0),
+                    "error_calls": int(all_time.get("error_calls") or 0),
+                    "prompt_tokens": int(all_time.get("prompt_tokens") or 0),
+                    "completion_tokens": int(all_time.get("completion_tokens") or 0),
+                    "cached_tokens": int(all_time.get("cached_tokens") or 0),
+                    "total_tokens": int(all_time.get("total_tokens") or 0),
+                    "cost_usd": round(float(all_time.get("cost_usd") or 0.0), 6),
+                    "avg_latency_ms": int(round(float(all_time.get("avg_latency_ms") or 0.0))),
+                },
+                "projected_monthly_usd": projected_monthly,
+                "cache_efficiency": {
+                    "calls_made": tot_made,
+                    "cache_hits": tot_hits,
+                    "hit_rate_pct": cache_rate,
+                    "estimated_saved_usd": round(float(cache_totals.get("estimated_saved_usd") or 0.0), 6),
+                },
+            },
+            "daily_series": daily_series,
+            "by_task": by_task,
+            "by_model": by_model,
+            "recent_runs": recent_runs,
+            "recent_calls": recent_calls,
+            "guardrails": {
+                "active_provider": self.active_provider,
+                "active_model": self.active_model,
+                "calls_today": daily_calls_used,
+                "max_calls_per_day": int(self.max_llm_calls_per_day),
+                "cost_today_usd": daily_cost_used,
+                "max_daily_cost_usd": daily_cost_cap,
+                "monthly_budget_usd": monthly_budget,
+                "daily_cost_pct": round((daily_cost_used / daily_cost_cap) * 100.0, 1) if daily_cost_cap > 0 else 0.0,
+                "monthly_proj_pct": round((projected_monthly / monthly_budget) * 100.0, 1) if monthly_budget > 0 else 0.0,
+                "daily_breaker_triggered": (
+                    daily_calls_used >= int(self.max_llm_calls_per_day)
+                    or (daily_cost_cap > 0 and daily_cost_used >= daily_cost_cap)
+                ),
+            },
+        }
+

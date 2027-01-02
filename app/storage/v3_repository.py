@@ -730,6 +730,8 @@ class V3Repository(Repository):
                         o["ai_diff"] = dmap.get(o["obs_id"])
             sig["ai_diffs"] = self.load_signal_ai_diffs_map([signal_key]).get(signal_key, [])
             sig["ai_extraction"] = self.load_ai_extractions_map([signal_key]).get(signal_key)
+            sig["ai_contradiction"] = self.load_ai_contradictions_map([signal_key]).get(signal_key)
+            sig["ai_playbook"] = self.load_ai_playbooks_map([signal_key]).get(signal_key)
             triage = conn.execute("SELECT * FROM triage_decisions WHERE signal_key = ?", (signal_key,)).fetchone()
             sig["triage"] = (
                 {
@@ -840,10 +842,14 @@ class V3Repository(Repository):
             keys = [s["signal_key"] for s in page]
             diffs_map = self.load_signal_ai_diffs_map(keys)
             ext_map = self.load_ai_extractions_map(keys)
+            contra_map = self.load_ai_contradictions_map(keys)
+            play_map = self.load_ai_playbooks_map(keys)
             for s in page:
                 sk = s["signal_key"]
                 s["ai_diffs"] = diffs_map.get(sk, [])
                 s["ai_extraction"] = ext_map.get(sk)
+                s["ai_contradiction"] = contra_map.get(sk)
+                s["ai_playbook"] = play_map.get(sk)
         return page
 
     def search_signals_v3_fts(
@@ -1470,3 +1476,436 @@ class V3Repository(Repository):
                     row["generated_at"],
                 ),
             )
+
+    # ------------------------------------------------------------------
+    # FinOps IA : journal des appels, coûts, runs & snapshots OpenRouter
+    # ------------------------------------------------------------------
+    def record_llm_call(self, row: dict[str, Any]) -> None:
+        called_at = str(row.get("called_at") or utc_now_iso())
+        usage_date = str(row.get("usage_date") or called_at[:10])[:10]
+        prompt_t = max(0, int(row.get("prompt_tokens") or 0))
+        comp_t = max(0, int(row.get("completion_tokens") or 0))
+        cached_t = max(0, int(row.get("cached_tokens") or 0))
+        total_t = max(0, int(row.get("total_tokens") or (prompt_t + comp_t)))
+        cost_usd = max(0.0, float(row.get("cost_usd") or 0.0))
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO llm_call_logs(
+                    called_at, usage_date, run_id, task_type, signal_key,
+                    provider, model_requested, model_used, status, http_status,
+                    prompt_tokens, completion_tokens, cached_tokens, total_tokens,
+                    cost_usd, cost_source, latency_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    called_at,
+                    usage_date,
+                    row.get("run_id"),
+                    str(row.get("task_type") or "unknown"),
+                    row.get("signal_key"),
+                    str(row.get("provider") or "openrouter"),
+                    str(row.get("model_requested") or ""),
+                    str(row.get("model_used") or ""),
+                    str(row.get("status") or "ok"),
+                    int(row["http_status"]) if row.get("http_status") is not None else None,
+                    prompt_t,
+                    comp_t,
+                    cached_t,
+                    total_t,
+                    cost_usd,
+                    str(row.get("cost_source") or "estimated"),
+                    max(0, int(row.get("latency_ms") or 0)),
+                ),
+            )
+
+    def get_llm_daily_cost_usd(self, usage_date: str) -> float:
+        with self.db.session() as conn:
+            r = conn.execute(
+                "SELECT COALESCE(SUM(cost_usd), 0.0) AS total FROM llm_call_logs WHERE usage_date = ?",
+                (usage_date[:10],),
+            ).fetchone()
+            return float(r["total"]) if r and r["total"] is not None else 0.0
+
+    def list_llm_call_logs(self, since_date: str | None = None, limit: int = 5000) -> list[dict[str, Any]]:
+        with self.db.session() as conn:
+            if since_date:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM llm_call_logs
+                    WHERE usage_date >= ?
+                    ORDER BY called_at DESC, id DESC
+                    LIMIT ?
+                    """,
+                    (since_date[:10], max(1, int(limit))),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM llm_call_logs ORDER BY called_at DESC, id DESC LIMIT ?",
+                    (max(1, int(limit)),),
+                ).fetchall()
+            return [dict(r) for r in rows]
+
+    def list_recent_llm_calls(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self.db.session() as conn:
+            rows = conn.execute(
+                "SELECT * FROM llm_call_logs ORDER BY called_at DESC, id DESC LIMIT ?",
+                (max(1, int(limit)),),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_llm_all_time_totals(self) -> dict[str, Any]:
+        with self.db.session() as conn:
+            r = conn.execute(
+                """
+                SELECT COUNT(*) AS calls,
+                       COALESCE(SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END), 0) AS ok_calls,
+                       COALESCE(SUM(CASE WHEN status != 'ok' THEN 1 ELSE 0 END), 0) AS error_calls,
+                       COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
+                       COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
+                       COALESCE(SUM(cached_tokens), 0) AS cached_tokens,
+                       COALESCE(SUM(total_tokens), 0) AS total_tokens,
+                       COALESCE(SUM(cost_usd), 0.0) AS cost_usd,
+                       COALESCE(AVG(NULLIF(latency_ms, 0)), 0.0) AS avg_latency_ms
+                FROM llm_call_logs
+                """
+            ).fetchone()
+            return dict(r) if r else {}
+
+    def get_llm_run_aggregates(self, run_id: str) -> dict[str, Any]:
+        with self.db.session() as conn:
+            r = conn.execute(
+                """
+                SELECT COUNT(*) AS calls,
+                       COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
+                       COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
+                       COALESCE(SUM(cached_tokens), 0) AS cached_tokens,
+                       COALESCE(SUM(total_tokens), 0) AS total_tokens,
+                       COALESCE(SUM(cost_usd), 0.0) AS cost_usd
+                FROM llm_call_logs
+                WHERE run_id = ?
+                """,
+                (run_id,),
+            ).fetchone()
+            return dict(r) if r else {"calls": 0, "cost_usd": 0.0, "total_tokens": 0}
+
+    def record_llm_run_finops(self, row: dict[str, Any]) -> None:
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO llm_run_finops(
+                    run_id, recorded_at, calls_made, cache_hits, cost_usd, estimated_saved_usd
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(row["run_id"]),
+                    str(row.get("recorded_at") or utc_now_iso()),
+                    max(0, int(row.get("calls_made") or 0)),
+                    max(0, int(row.get("cache_hits") or 0)),
+                    max(0.0, float(row.get("cost_usd") or 0.0)),
+                    max(0.0, float(row.get("estimated_saved_usd") or 0.0)),
+                ),
+            )
+
+    def list_llm_run_finops(self, limit: int = 20) -> list[dict[str, Any]]:
+        with self.db.session() as conn:
+            rows = conn.execute(
+                "SELECT * FROM llm_run_finops ORDER BY recorded_at DESC LIMIT ?",
+                (max(1, int(limit)),),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_llm_cache_totals(self) -> dict[str, Any]:
+        with self.db.session() as conn:
+            r = conn.execute(
+                """
+                SELECT COALESCE(SUM(calls_made), 0) AS calls_made,
+                       COALESCE(SUM(cache_hits), 0) AS cache_hits,
+                       COALESCE(SUM(cost_usd), 0.0) AS cost_usd,
+                       COALESCE(SUM(estimated_saved_usd), 0.0) AS estimated_saved_usd
+                FROM llm_run_finops
+                """
+            ).fetchone()
+            return dict(r) if r else {"calls_made": 0, "cache_hits": 0, "cost_usd": 0.0, "estimated_saved_usd": 0.0}
+
+    def upsert_llm_account_snapshot(self, row: dict[str, Any]) -> None:
+        # Sécurité : liste blanche stricte de champs numériques/booléens (aucun label ni fragment de clé)
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO llm_account_snapshots(
+                    captured_at, provider, is_free_tier,
+                    key_usage_total_usd, key_usage_daily_usd, key_usage_weekly_usd, key_usage_monthly_usd,
+                    key_limit_usd, key_limit_remaining_usd,
+                    credits_total_usd, credits_used_usd, credits_remaining_usd
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(row.get("captured_at") or utc_now_iso()),
+                    str(row.get("provider") or "openrouter"),
+                    int(bool(row["is_free_tier"])) if row.get("is_free_tier") is not None else None,
+                    row.get("key_usage_total_usd"),
+                    row.get("key_usage_daily_usd"),
+                    row.get("key_usage_weekly_usd"),
+                    row.get("key_usage_monthly_usd"),
+                    row.get("key_limit_usd"),
+                    row.get("key_limit_remaining_usd"),
+                    row.get("credits_total_usd"),
+                    row.get("credits_used_usd"),
+                    row.get("credits_remaining_usd"),
+                ),
+            )
+
+    def get_latest_llm_account_snapshot(self) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            r = conn.execute(
+                "SELECT * FROM llm_account_snapshots ORDER BY captured_at DESC LIMIT 1"
+            ).fetchone()
+            if not r:
+                return None
+            d = dict(r)
+            d["is_free_tier"] = bool(d["is_free_tier"]) if d.get("is_free_tier") is not None else None
+            return d
+
+    # ------------------------------------------------------------------
+    # Track 4 : Contradictions multi-sources IA
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _row_to_ai_contradiction(r: Any) -> dict[str, Any]:
+        return {
+            "signal_key": r["signal_key"],
+            "input_hash": r["input_hash"],
+            "has_contradiction": bool(r["has_contradiction"]),
+            "severity": r["severity"] or "none",
+            "summary_fr": r["summary_fr"] or "",
+            "details": _json_loads(r["details_json"], []),
+            "sources_compared": _json_loads(r["sources_compared_json"], []),
+            "provider": r["provider"],
+            "model": r["model"],
+            "generated_at": r["generated_at"],
+            "label": "Analyse de cohérence IA (à vérifier avec les sources)",
+        }
+
+    def get_ai_contradiction(self, signal_key: str, input_hash: str) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            r = conn.execute(
+                "SELECT * FROM signal_ai_contradictions WHERE signal_key = ? AND input_hash = ?",
+                (signal_key, input_hash),
+            ).fetchone()
+            return self._row_to_ai_contradiction(r) if r else None
+
+    def upsert_ai_contradiction(self, row: dict[str, Any]) -> None:
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO signal_ai_contradictions(
+                    signal_key, input_hash, has_contradiction, severity,
+                    summary_fr, details_json, sources_compared_json,
+                    provider, model, generated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    row["signal_key"],
+                    row["input_hash"],
+                    1 if row.get("has_contradiction") else 0,
+                    str(row.get("severity") or "none"),
+                    str(row.get("summary_fr") or ""),
+                    _json_dumps(row.get("details") or []),
+                    _json_dumps(row.get("sources_compared") or []),
+                    row["provider"],
+                    row["model"],
+                    row["generated_at"],
+                ),
+            )
+
+    def load_ai_contradictions_map(self, signal_keys: list[str]) -> dict[str, dict[str, Any]]:
+        if not signal_keys:
+            return {}
+        keys = list(dict.fromkeys(str(k) for k in signal_keys if k))
+        out: dict[str, dict[str, Any]] = {}
+        with self.db.session() as conn:
+            for i in range(0, len(keys), 400):
+                chunk = keys[i : i + 400]
+                ph = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"SELECT * FROM signal_ai_contradictions WHERE signal_key IN ({ph})",
+                    chunk,
+                ).fetchall()
+                for r in rows:
+                    out[str(r["signal_key"])] = self._row_to_ai_contradiction(r)
+        return out
+
+    # ------------------------------------------------------------------
+    # Track 5 : Corrélation IA de campagnes
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _row_to_ai_campaigns(r: Any) -> dict[str, Any]:
+        return {
+            "run_id": r["run_id"],
+            "input_hash": r["input_hash"],
+            "campaigns": _json_loads(r["campaigns_json"], []),
+            "provider": r["provider"],
+            "model": r["model"],
+            "generated_at": r["generated_at"],
+            "label": "Corrélation de campagnes IA (non décisionnaire)",
+        }
+
+    def get_ai_campaigns_by_hash(self, input_hash: str) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            r = conn.execute(
+                "SELECT * FROM ai_campaigns WHERE input_hash = ? ORDER BY generated_at DESC LIMIT 1",
+                (input_hash,),
+            ).fetchone()
+            return self._row_to_ai_campaigns(r) if r else None
+
+    def get_latest_ai_campaigns(self) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            r = conn.execute(
+                "SELECT * FROM ai_campaigns ORDER BY generated_at DESC LIMIT 1"
+            ).fetchone()
+            return self._row_to_ai_campaigns(r) if r else None
+
+    def upsert_ai_campaigns(self, row: dict[str, Any]) -> None:
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO ai_campaigns(
+                    run_id, input_hash, campaigns_json, provider, model, generated_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    row["run_id"],
+                    row["input_hash"],
+                    _json_dumps(row.get("campaigns") or []),
+                    row["provider"],
+                    row["model"],
+                    row["generated_at"],
+                ),
+            )
+
+    # ------------------------------------------------------------------
+    # Track 6 : Fiches d'action SOC / détection sourcées verbatim
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _row_to_ai_playbook(r: Any) -> dict[str, Any]:
+        return {
+            "signal_key": r["signal_key"],
+            "input_hash": r["input_hash"],
+            "version_check_fr": r["version_check_fr"] or "",
+            "detection_hints_fr": _json_loads(r["detection_hints_json"], []),
+            "remediation_steps_fr": _json_loads(r["remediation_steps_json"], []),
+            "evidence_quote": r["evidence_quote"] or "",
+            "provider": r["provider"],
+            "model": r["model"],
+            "generated_at": r["generated_at"],
+            "label": "Fiche d'action SOC IA (sourcée, à valider avant action)",
+        }
+
+    def get_ai_playbook(self, signal_key: str, input_hash: str) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            r = conn.execute(
+                "SELECT * FROM signal_ai_playbooks WHERE signal_key = ? AND input_hash = ?",
+                (signal_key, input_hash),
+            ).fetchone()
+            return self._row_to_ai_playbook(r) if r else None
+
+    def upsert_ai_playbook(self, row: dict[str, Any]) -> None:
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO signal_ai_playbooks(
+                    signal_key, input_hash, version_check_fr,
+                    detection_hints_json, remediation_steps_json, evidence_quote,
+                    provider, model, generated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    row["signal_key"],
+                    row["input_hash"],
+                    str(row.get("version_check_fr") or ""),
+                    _json_dumps(row.get("detection_hints_fr") or []),
+                    _json_dumps(row.get("remediation_steps_fr") or []),
+                    str(row.get("evidence_quote") or ""),
+                    row["provider"],
+                    row["model"],
+                    row["generated_at"],
+                ),
+            )
+
+    def load_ai_playbooks_map(self, signal_keys: list[str]) -> dict[str, dict[str, Any]]:
+        if not signal_keys:
+            return {}
+        keys = list(dict.fromkeys(str(k) for k in signal_keys if k))
+        out: dict[str, dict[str, Any]] = {}
+        with self.db.session() as conn:
+            for i in range(0, len(keys), 400):
+                chunk = keys[i : i + 400]
+                ph = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"SELECT * FROM signal_ai_playbooks WHERE signal_key IN ({ph})",
+                    chunk,
+                ).fetchall()
+                for r in rows:
+                    out[str(r["signal_key"])] = self._row_to_ai_playbook(r)
+        return out
+
+    # ------------------------------------------------------------------
+    # Track 7 : Synthèse hebdomadaire RSSI / COMEX
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _row_to_weekly_rssi(r: Any) -> dict[str, Any]:
+        return {
+            "iso_week": r["iso_week"],
+            "input_hash": r["input_hash"],
+            "posture_level": r["posture_level"],
+            "headline_fr": r["headline_fr"],
+            "executive_summary_fr": r["executive_summary_fr"],
+            "top_risks_fr": _json_loads(r["top_risks_json"], []),
+            "strategic_actions_fr": _json_loads(r["strategic_actions_json"], []),
+            "kpi_snapshot": _json_loads(r["kpi_snapshot_json"], {}),
+            "provider": r["provider"],
+            "model": r["model"],
+            "generated_at": r["generated_at"],
+            "label": "Note hebdomadaire RSSI / COMEX (IA — à vérifier)",
+        }
+
+    def get_weekly_rssi_brief(self, iso_week: str) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            r = conn.execute(
+                "SELECT * FROM weekly_rssi_briefs WHERE iso_week = ?",
+                (iso_week,),
+            ).fetchone()
+            return self._row_to_weekly_rssi(r) if r else None
+
+    def get_latest_weekly_rssi_brief(self) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            r = conn.execute(
+                "SELECT * FROM weekly_rssi_briefs ORDER BY generated_at DESC LIMIT 1"
+            ).fetchone()
+            return self._row_to_weekly_rssi(r) if r else None
+
+    def upsert_weekly_rssi_brief(self, row: dict[str, Any]) -> None:
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO weekly_rssi_briefs(
+                    iso_week, input_hash, posture_level, headline_fr,
+                    executive_summary_fr, top_risks_json, strategic_actions_json,
+                    kpi_snapshot_json, provider, model, generated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    row["iso_week"],
+                    row["input_hash"],
+                    row["posture_level"],
+                    row["headline_fr"],
+                    row["executive_summary_fr"],
+                    _json_dumps(row.get("top_risks_fr") or []),
+                    _json_dumps(row.get("strategic_actions_fr") or []),
+                    _json_dumps(row.get("kpi_snapshot") or {}),
+                    row["provider"],
+                    row["model"],
+                    row["generated_at"],
+                ),
+            )
+

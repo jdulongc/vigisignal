@@ -68,9 +68,10 @@ def test_migrations_and_fts5_search_with_hyphens_and_accents(tmp_path: Path):
     assert "003_v3_core" in db.applied_migrations()
     assert "004_exec_summary_and_quota" in db.applied_migrations()
     assert "005_ai_enrichments" in db.applied_migrations()
+    assert "006_finops_and_ai_v2" in db.applied_migrations()
     # Idempotence
     db2 = Database(db_file)
-    assert len(db2.applied_migrations()) == 5
+    assert len(db2.applied_migrations()) == 6
 
     repo = Repository(db)
     repo.upsert_signals([_sample_signal("CVE-2026-1234", 78, "Imminent", "Débordement mémoire OpenSSL")])

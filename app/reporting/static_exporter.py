@@ -38,9 +38,14 @@ def build_snapshot_bundle(repo: V3Repository, settings: Settings) -> dict[str, A
         repo,
         reference_stale_hours=settings.reference_stale_hours,
         max_llm_calls_per_day=settings.llm_max_calls_per_day,
+        max_llm_daily_cost_usd=settings.llm_max_daily_cost_usd,
+        monthly_budget_usd=settings.llm_monthly_budget_usd,
+        active_model=settings.openrouter_model,
+        active_provider="openrouter" if settings.openrouter_api_key else ("gemini" if settings.gemini_api_key else ("groq" if settings.groq_api_key else "disabled")),
     )
     health = metrics.get_health_report()
     trends = metrics.get_trends()
+    finops = metrics.get_finops_report()
 
     early = repo.list_signals_v3(lane="early_signal", sort_by="changed", limit=200)
     confirmed = repo.list_signals_v3(lane="confirmed_exploited", sort_by="changed", limit=200)
@@ -69,6 +74,9 @@ def build_snapshot_bundle(repo: V3Repository, settings: Settings) -> dict[str, A
         "counts": counts,
         "health": health,
         "exec_summary": health.get("exec_summary"),
+        "campaigns": health.get("campaigns"),
+        "weekly_rssi": health.get("weekly_rssi"),
+        "finops": finops,
         "trends": trends,
         "signals": merged,
     }
