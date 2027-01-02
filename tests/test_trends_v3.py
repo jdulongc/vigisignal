@@ -88,7 +88,6 @@ def _make_signal(
 
 def test_trends_p1_p2_p3_analytics(tmp_path: Path) -> None:
     db = Database(tmp_path / "trends.db")
-    db.initialize()
     repo = V3Repository(db)
 
     repo.replace_kev_catalog(

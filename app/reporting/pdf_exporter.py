@@ -95,32 +95,32 @@ def _build_printable_html(signals: list[dict[str, Any]], health: dict[str, Any])
 <title>VigiSignal v3 — Synthèse de veille</title>
 <style>
   @page {{ size: A4; margin: 13mm; }}
-  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; font-size: 10.5px; line-height: 1.4; }}
-  a.cve-link {{ color: #1d4ed8; text-decoration: none; }}
-  .header {{ display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 10px; }}
-  h1 {{ margin: 0; font-size: 18px; }}
-  .sub {{ color: #475569; font-size: 9.5px; }}
-  .banner {{ background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; padding: 6px 9px; border-radius: 5px; margin-bottom: 10px; font-size: 9.5px; }}
-  .exec-ai {{ background: #eff6ff; border: 1px solid #3b82f6; border-left: 4px solid #2563eb; border-radius: 6px; padding: 8px 11px; margin-bottom: 10px; font-size: 9.8px; }}
-  .exec-meta {{ font-size: 8px; text-transform: uppercase; letter-spacing: 0.04em; color: #1d4ed8; font-weight: 700; margin-bottom: 3px; }}
-  .exec-head {{ font-size: 11px; font-weight: 800; margin-bottom: 3px; color: #0f172a; }}
+  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1B1C1A; background: #FBF9F5; margin: 0; font-size: 10.5px; line-height: 1.4; }}
+  a.cve-link {{ color: #396200; text-decoration: none; font-weight: 600; }}
+  .header {{ display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #396200; padding-bottom: 8px; margin-bottom: 10px; }}
+  h1 {{ margin: 0; font-size: 18px; color: #1B1C1A; }}
+  .sub {{ color: #43493A; font-size: 9.5px; }}
+  .banner {{ background: #FFDBCA; border: 1px solid #9B4500; color: #682C00; padding: 6px 9px; border-radius: 6px; margin-bottom: 10px; font-size: 9.5px; }}
+  .exec-ai {{ background: #FFFFFF; border: 1px solid #C3C9B5; border-left: 4px solid #396200; border-radius: 8px; padding: 8px 11px; margin-bottom: 10px; font-size: 9.8px; }}
+  .exec-meta {{ font-size: 8px; text-transform: uppercase; letter-spacing: 0.04em; color: #396200; font-weight: 700; margin-bottom: 3px; }}
+  .exec-head {{ font-size: 11px; font-weight: 800; margin-bottom: 3px; color: #1B1C1A; }}
   .exec-ai p {{ margin: 3px 0 5px; }}
   .exec-ai ul {{ margin: 3px 0 5px 16px; padding: 0; }}
   .exec-ai li {{ margin-bottom: 2px; }}
-  .exec-watch {{ font-size: 9.3px; color: #1e3a8a; border-top: 1px dashed #93c5fd; padding-top: 4px; margin-top: 4px; }}
+  .exec-watch {{ font-size: 9.3px; color: #1B1C1A; background: #F5F3EF; border: 1px solid #C3C9B5; border-radius: 5px; padding: 5px 7px; margin-top: 5px; }}
   .kpis {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }}
-  .kpi {{ border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; background: #f8fafc; }}
-  .kpi .lbl {{ font-size: 8px; text-transform: uppercase; color: #64748b; font-weight: 700; }}
-  .kpi .val {{ font-size: 16px; font-weight: 800; }}
-  h2 {{ font-size: 12px; margin: 12px 0 6px; border-left: 3px solid #2563eb; padding-left: 7px; }}
-  table {{ width: 100%; border-collapse: collapse; margin-bottom: 10px; }}
-  th, td {{ border: 1px solid #e2e8f0; padding: 5px 6px; text-align: left; vertical-align: top; }}
-  th {{ background: #f1f5f9; font-size: 8.5px; text-transform: uppercase; color: #334155; }}
-  .muted {{ color: #64748b; font-size: 8.5px; }}
+  .kpi {{ border: 1px solid #C3C9B5; border-radius: 8px; padding: 6px 8px; background: #FFFFFF; }}
+  .kpi .lbl {{ font-size: 8px; text-transform: uppercase; color: #43493A; font-weight: 700; }}
+  .kpi .val {{ font-size: 16px; font-weight: 800; color: #1B1C1A; }}
+  h2 {{ font-size: 12px; margin: 12px 0 6px; border-left: 3px solid #396200; padding-left: 7px; color: #1B1C1A; }}
+  table {{ width: 100%; border-collapse: collapse; margin-bottom: 10px; background: #FFFFFF; }}
+  th, td {{ border: 1px solid #C3C9B5; padding: 5px 6px; text-align: left; vertical-align: top; }}
+  th {{ background: #F5F3EF; font-size: 8.5px; text-transform: uppercase; color: #43493A; }}
+  .muted {{ color: #43493A; font-size: 8.5px; }}
   .small {{ font-size: 9px; }}
-  .badge {{ display: inline-block; padding: 1px 6px; border-radius: 4px; font-weight: 700; font-size: 8.5px; color: #fff; }}
-  .b-red {{ background: #be123c; }} .b-amb {{ background: #d97706; }} .b-blu {{ background: #2563eb; }} .b-gry {{ background: #64748b; }}
-  footer {{ margin-top: 12px; border-top: 1px solid #cbd5e1; padding-top: 5px; color: #64748b; font-size: 8.5px; }}
+  .badge {{ display: inline-block; padding: 1px 6px; border-radius: 999px; font-weight: 700; font-size: 8.5px; color: #fff; }}
+  .b-red {{ background: #BA1A1A; }} .b-amb {{ background: #9B4500; }} .b-blu {{ background: #396200; }} .b-gry {{ background: #737968; }}
+  footer {{ margin-top: 12px; border-top: 1px solid #C3C9B5; padding-top: 5px; color: #43493A; font-size: 8.5px; }}
 </style>
 </head>
 <body>
