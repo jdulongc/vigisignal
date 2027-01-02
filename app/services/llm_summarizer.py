@@ -3,7 +3,7 @@
 Garde-fous quota gratuit OpenRouter (20 req/min · 50 req/jour sans crédit) :
 - Hash de cache stable (`title + summary + exploitation.level + impact.level + kev.state`),
   sans la décimale EPSS de `exploitation.why` (évite d'invalider tout le cache chaque jour).
-- Compteur journalier dur en SQLite (`llm_usage_daily`) plafonné par défaut à 30 appels/jour.
+- Compteur journalier dur en SQLite (`llm_usage_daily`) plafonné par défaut à 45 appels/jour (marge de 5 appels sous le plafond OpenRouter gratuit de 50/j).
 - Plafond de nouveaux résumés unitaires par run (`llm_max_new_per_run = 8`).
 - Espacement garanti entre appels non cachés (`llm_min_interval_seconds = 3.2 s` ≤ 18 req/min).
 - `max_tokens` borné (350 pour fiche signal, 450 pour executive summary).

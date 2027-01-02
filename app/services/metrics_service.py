@@ -34,7 +34,7 @@ class MetricsService:
         self,
         repo: V3Repository,
         reference_stale_hours: int = 24,
-        max_llm_calls_per_day: int = 30,
+        max_llm_calls_per_day: int = 45,
     ) -> None:
         self.repo = repo
         self.reference_stale_hours = reference_stale_hours

@@ -62,7 +62,7 @@ class Settings:
     )
     llm_max_signals: int = 15
     llm_max_calls_per_day: int = field(
-        default_factory=lambda: int(os.environ.get("VIGISIGNAL_LLM_MAX_PER_DAY", "30"))
+        default_factory=lambda: int(os.environ.get("VIGISIGNAL_LLM_MAX_PER_DAY", "45"))
     )
     llm_max_new_per_run: int = field(
         default_factory=lambda: int(os.environ.get("VIGISIGNAL_LLM_MAX_NEW_PER_RUN", "8"))

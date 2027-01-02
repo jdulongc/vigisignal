@@ -54,7 +54,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           VIGISIGNAL_ENABLE_GH_MODELS: "0"
-          VIGISIGNAL_LLM_MAX_PER_DAY: ${{ vars.VIGISIGNAL_LLM_MAX_PER_DAY || '30' }}
+          VIGISIGNAL_LLM_MAX_PER_DAY: ${{ vars.VIGISIGNAL_LLM_MAX_PER_DAY || '45' }}
         run: python3 -m app.cli collect
 
       - name: Diffuser les alertes webhooks sur transition d'état (optionnel)
