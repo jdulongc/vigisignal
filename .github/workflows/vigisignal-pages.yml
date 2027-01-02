@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
   pages: write
   id-token: write
@@ -17,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  collect-and-publish:
+  collect-and-build:
     runs-on: ubuntu-latest
     steps:
       - name: Récupérer le dépôt
@@ -96,6 +97,28 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist/
+
+  deploy:
+    needs: collect-and-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Attendre la propagation de l'artefact Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            cnt=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?name=github-pages" --jq '.total_count' 2>/dev/null || echo 0)
+            echo "Vérification artefact github-pages ($i/6) : total_count=${cnt}"
+            if [ "${cnt:-0}" -ge 1 ]; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Artefact github-pages non visible après 6 tentatives."
+          exit 1
 
       - name: Publier sur GitHub Pages
         id: deployment
