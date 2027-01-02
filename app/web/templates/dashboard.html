@@ -199,6 +199,41 @@
   .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--bg-elev); border: 1px solid var(--accent); padding: 9px 16px; border-radius: 999px; z-index: 120; display: none; box-shadow: var(--shadow); font-size: 12.5px; }
   .toast.show { display: block; }
   .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .kpi-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 13px 15px; }
+  .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 700; }
+  .kpi-val { font-size: 24px; font-weight: 800; margin: 4px 0 2px; line-height: 1.15; }
+  .kpi-sub { font-size: 11.5px; color: var(--text-muted); line-height: 1.4; }
+  .seg-group { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--bg-elev); }
+  .seg-btn { border: none; background: transparent; color: var(--text-muted); padding: 4px 9px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+  .seg-btn:hover { color: var(--text); background: var(--bg-hover); }
+  .seg-btn.active { background: var(--accent); color: #fff; }
+  .toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .ei-table { width: 100%; border-collapse: separate; border-spacing: 4px; font-size: 11.5px; }
+  .ei-table th { border: none; padding: 4px 6px; text-align: center; }
+  .ei-table th.ei-row-lbl { text-align: left; white-space: nowrap; }
+  .ei-cell { border: 1px solid var(--border); border-radius: 7px; padding: 8px 6px; text-align: center; cursor: pointer; min-width: 62px; transition: transform 0.1s ease, border-color 0.1s ease; }
+  .ei-cell.ei-empty { cursor: default; opacity: 0.45; }
+  .ei-cell:not(.ei-empty):hover { border-color: var(--accent); transform: scale(1.03); }
+  .ei-num { font-size: 15px; font-weight: 800; display: block; line-height: 1.1; }
+  .ei-kev { font-size: 10px; color: var(--red); font-weight: 700; display: block; margin-top: 2px; }
+  .cwe-row { display: grid; grid-template-columns: minmax(150px, 210px) 1fr 56px; gap: 10px; align-items: center; padding: 5px 4px; border-radius: 6px; cursor: pointer; }
+  .cwe-row:hover { background: var(--bg-hover); }
+  .cwe-bar { height: 14px; background: var(--bg-elev); border-radius: 6px; overflow: hidden; display: flex; border: 1px solid var(--border); }
+  .heat-table { width: 100%; border-collapse: separate; border-spacing: 2px; font-size: 11px; }
+  .heat-table th { border: none; padding: 3px 2px; text-align: center; font-size: 9.5px; }
+  .heat-table th.heat-name { text-align: left; padding-right: 8px; white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+  .heat-cell { width: 22px; height: 22px; border-radius: 4px; text-align: center; font-size: 10px; font-weight: 700; color: var(--text); }
+  .click-row { cursor: pointer; }
+  .click-row:hover { background: var(--bg-hover); }
+  .svg-click { cursor: pointer; }
+  .trend-up { color: var(--red); font-weight: 700; }
+  .trend-down { color: var(--ok); font-weight: 700; }
+  .trend-flat { color: var(--text-muted); }
+  .cov-bar { height: 6px; background: var(--bg-elev); border-radius: 999px; overflow: hidden; margin-top: 3px; border: 1px solid var(--border); }
+  .cov-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+  .quad-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; margin-top: 8px; }
+  .quad-item { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font-size: 11px; }
 </style>
 </head>
 <body>
@@ -349,6 +384,12 @@
     showTriaged: false,
     groupProduct: true,
     hideContextTrend: false,
+    trendWindow: 14,
+    trendDateMode: "published",
+    trendMatrixScale: "log",
+    trendMatrixLane: "all",
+    trendEpssWindow: "7d",
+    trendProductMode: "root",
     page: 1,
     selectedKey: null,
     collapsedGroups: new Set(),
@@ -950,10 +991,86 @@
     };
   }
 
+  function switchToTriage(opts) {
+    if (opts.lane !== undefined) state.lane = opts.lane;
+    state.search = opts.search || "";
+    state.product = opts.product || "";
+    state.expl = opts.expl || "";
+    state.changedOnly = false;
+    state.page = 1;
+    document.getElementById("fltSearch").value = state.search;
+    document.getElementById("fltProduct").value = state.product;
+    document.getElementById("fltExpl").value = state.expl;
+    document.getElementById("fltChangedOnly").checked = false;
+    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === "triage"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "panel-triage"));
+    renderQueue();
+    window.scrollTo(0, 0);
+  }
+
   function renderTrends() {
     const tr = state.trends || {};
-    const daily = tr.daily_stacked || [];
+    const kpis = tr.kpis || {};
+    const cov = kpis.coverage || {};
+    const pc = kpis.period_compare || {};
+    const totalAct = Number(kpis.total_active || 0);
+    const lanesCnt = kpis.lanes || { confirmed_exploited: 0, early_signal: 0, context: 0 };
+    const byExpl = kpis.by_exploitation || {};
+    const byImp = kpis.by_impact || {};
+
+    const pctTxt = (n, d) => (d > 0 ? Math.round((n / d) * 100) + " %" : "—");
+    const deltaBadge = obj => {
+      if (!obj || obj.delta_pct === null || obj.delta_pct === undefined) return `<span class="muted">n/a</span>`;
+      const cls = obj.delta_pct > 0 ? "trend-up" : obj.delta_pct < 0 ? "trend-down" : "trend-flat";
+      return `<span class="${cls}">${obj.delta_pct > 0 ? "+" : ""}${obj.delta_pct} %</span>`;
+    };
+
+    // 1. Bandeau KPI & Couverture
+    const kpiHtml = `<div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Signaux actifs</div>
+        <div class="kpi-val">${totalAct}</div>
+        <div class="kpi-sub">
+          <span class="pill p-red">${lanesCnt.confirmed_exploited || 0} conf.</span>
+          <span class="pill p-amb">${lanesCnt.early_signal || 0} préc.</span>
+          <span class="pill p-gry">${lanesCnt.context || 0} ctx.</span>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Dynamique 7 jours</div>
+        <div class="kpi-val">${(pc["7_pub"] && pc["7_pub"].current) || 0} <span style="font-size:13px;font-weight:600">publiés</span></div>
+        <div class="kpi-sub">vs ${(pc["7_pub"] && pc["7_pub"].previous) || 0} (sem. préc.) : ${deltaBadge(pc["7_pub"])}<br>Activité 7j : <strong>${(pc["7_act"] && pc["7_act"].current) || 0}</strong> (${deltaBadge(pc["7_act"])})</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Exposition exploitation</div>
+        <div class="kpi-val">${(byExpl.confirmed || 0) + (byExpl.likely || 0) + (byExpl.poc || 0)}</div>
+        <div class="kpi-sub">Conf. : <strong>${byExpl.confirmed || 0}</strong> · Prob. : <strong>${byExpl.likely || 0}</strong> · PoC : <strong>${byExpl.poc || 0}</strong><br>Critiques : <strong>${byImp.critical || 0}</strong> · Élevés : <strong>${byImp.high || 0}</strong></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">CISA KEV &amp; Ransomware</div>
+        <div class="kpi-val" style="color:var(--red)">${kpis.kev_count || 0}</div>
+        <div class="kpi-sub">Ransomware connu : <strong>${kpis.kev_ransomware_count || 0}</strong><br>Échéance ≤ 14 j : <strong>${kpis.kev_due_soon_count || 0}</strong></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Couverture des données</div>
+        <div class="kpi-sub" style="margin-top:4px">
+          CVSS : <strong>${pctTxt(cov.with_cvss || 0, totalAct)}</strong> (${cov.without_cvss || 0} manquants)
+          <div class="cov-bar"><div class="cov-fill" style="width:${totalAct ? Math.round(((cov.with_cvss || 0) / totalAct) * 100) : 0}%"></div></div>
+          EPSS : <strong>${pctTxt(cov.with_epss || 0, totalAct)}</strong> (${cov.without_epss || 0} manquants)
+          <div class="cov-bar"><div class="cov-fill" style="width:${totalAct ? Math.round(((cov.with_epss || 0) / totalAct) * 100) : 0}%"></div></div>
+          Produits identifiés : <strong>${pctTxt(cov.with_product || 0, totalAct)}</strong> · KEV ? : <strong>${cov.kev_unknown || 0}</strong> · CERT-FR ? : <strong>${cov.certfr_unknown || 0}</strong>
+        </div>
+      </div>
+    </div>`;
+
+    // 2. Évolution journalière configurable (7/14/30/90j + publication/activité)
     const hideCtx = state.hideContextTrend;
+    const win = state.trendWindow;
+    const mode = state.trendDateMode;
+    const s90 = tr.series_90d || [];
+    const daily = s90.length
+      ? s90.slice(-win).map(r => ({ date: r.date, ...(r[mode] || r.published || {}) }))
+      : (tr.daily_stacked || []);
     const descLevels = [
       ["confirmed_exploited", "Confirmé exploité", "var(--red)"],
       ["early_signal", "Signal précoce", "var(--amb)"],
@@ -962,15 +1079,18 @@
     const stackLevels = hideCtx
       ? [["early_signal", "var(--amb)"], ["confirmed_exploited", "var(--red)"]]
       : [["context", "var(--gry)"], ["early_signal", "var(--amb)"], ["confirmed_exploited", "var(--red)"]];
-    const sum14 = { confirmed_exploited: 0, early_signal: 0, context: 0 };
-    daily.forEach(d => descLevels.forEach(([k]) => { sum14[k] += d[k] || 0; }));
+    const sumW = { confirmed_exploited: 0, early_signal: 0, context: 0 };
+    daily.forEach(d => descLevels.forEach(([k]) => { sumW[k] += d[k] || 0; }));
     const visTot = d => stackLevels.reduce((a, [k]) => a + (d[k] || 0), 0);
     const maxTot = Math.max(1, ...daily.map(visTot));
     const ticks = Array.from(new Set([0, Math.round(maxTot / 3), Math.round(2 * maxTot / 3), maxTot])).sort((a, b) => a - b);
 
-    const BW = 860, BH = 240, PL = 48, PR = 18, PT = 22, PB = 34;
+    const BW = 900, BH = 235, PL = 48, PR = 18, PT = 22, PB = 34;
     const pw = BW - PL - PR, ph = BH - PT - PB;
     const step = pw / Math.max(1, daily.length);
+    const lblEvery = daily.length <= 14 ? 1 : daily.length <= 30 ? 3 : 7;
+    const barGap = daily.length <= 14 ? 8 : daily.length <= 30 ? 3 : 1;
+    const barW = Math.max(3, step - barGap);
     const yVal = v => PT + ph - (v / maxTot) * ph;
     let dSvg = `<svg viewBox="0 0 ${BW} ${BH}" width="100%" style="max-height:255px">`;
     ticks.forEach(t => {
@@ -982,82 +1102,316 @@
     dSvg += `<line x1="${PL}" y1="${PT + ph}" x2="${BW - PR}" y2="${PT + ph}" stroke="var(--text-muted)"/>`;
     dSvg += `<text x="14" y="${PT + ph / 2}" fill="var(--text-muted)" font-size="10.5" text-anchor="middle" transform="rotate(-90 14 ${PT + ph / 2})">Signaux / jour</text>`;
     daily.forEach((d, idx) => {
-      const bx = PL + idx * step + 5, bw = Math.max(10, step - 10);
+      const bx = PL + idx * step + barGap / 2;
       let yc = PT + ph;
       stackLevels.forEach(([k, col]) => {
         const v = d[k] || 0;
         if (!v) return;
         const hh = (v / maxTot) * ph;
         yc -= hh;
-        dSvg += `<rect x="${bx.toFixed(1)}" y="${yc.toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" fill="${col}"><title>${esc(d.date)} · ${esc(LANE_FR[k])} : ${v}</title></rect>`;
+        dSvg += `<rect x="${bx.toFixed(1)}" y="${yc.toFixed(1)}" width="${barW.toFixed(1)}" height="${hh.toFixed(1)}" fill="${col}"><title>${esc(d.date)} · ${esc(LANE_FR[k])} : ${v}</title></rect>`;
       });
       const vt = visTot(d);
-      if (vt > 0) dSvg += `<text x="${(bx + bw / 2).toFixed(1)}" y="${Math.max(12, yc - 5).toFixed(1)}" fill="var(--text-muted)" font-size="9.5" text-anchor="middle">${vt}</text>`;
-      dSvg += `<text x="${(bx + bw / 2).toFixed(1)}" y="${PT + ph + 16}" fill="var(--text-muted)" font-size="9.5" text-anchor="middle">${esc(d.date.slice(5))}</text>`;
+      if (vt > 0 && daily.length <= 30) dSvg += `<text x="${(bx + barW / 2).toFixed(1)}" y="${Math.max(12, yc - 4).toFixed(1)}" fill="var(--text-muted)" font-size="9" text-anchor="middle">${vt}</text>`;
+      if (idx % lblEvery === 0 || idx === daily.length - 1) {
+        dSvg += `<text x="${(bx + barW / 2).toFixed(1)}" y="${PT + ph + 16}" fill="var(--text-muted)" font-size="9.5" text-anchor="middle">${esc(d.date.slice(5))}</text>`;
+      }
     });
     dSvg += `</svg>`;
-
     const legHtml = `<div class="chart-legend">` + descLevels.map(([k, lbl, col]) =>
-      `<span class="legend-item${hideCtx && k === "context" ? " dimmed" : ""}"><span class="swatch" style="background:${col}"></span>${esc(lbl)} : <strong>${sum14[k]}</strong></span>`
+      `<span class="legend-item${hideCtx && k === "context" ? " dimmed" : ""}"><span class="swatch" style="background:${col}"></span>${esc(lbl)} : <strong>${sumW[k]}</strong></span>`
     ).join("") + `</div>`;
 
-    // Matrice CVSS x EPSS
-    const pts = tr.cvss_epss_matrix || [];
-    const MW = 520, MH = 270, MP = 42;
+    // 3. Matrice 5×5 Exploitation × Impact
+    const eim = tr.exploitation_impact_matrix || { expl_levels: [], impact_levels: [], cells: {}, max_cell: 0 };
+    const eiMax = Math.max(1, eim.max_cell || 1);
+    const eiImpLbls = { critical: "Critique", high: "Élevé", medium: "Moyen", low: "Faible", unknown: "Inconnu" };
+    let eiHtml = `<div style="overflow-x:auto"><table class="ei-table"><thead><tr><th class="ei-row-lbl">Exploitation ↓ / Impact →</th>` +
+      (eim.impact_levels || []).map(im => `<th>${esc(eiImpLbls[im] || im)}</th>`).join("") +
+      `</tr></thead><tbody>` +
+      (eim.expl_levels || []).map(ex => {
+        const cells = (eim.cells && eim.cells[ex]) || {};
+        return `<tr><th class="ei-row-lbl">${esc(EXPL_FR[ex] || ex)}</th>` +
+          (eim.impact_levels || []).map(im => {
+            const c = cells[im] || { count: 0, kev: 0 };
+            const cnt = c.count || 0;
+            const alpha = cnt ? (0.14 + 0.68 * Math.sqrt(cnt / eiMax)).toFixed(2) : 0;
+            const baseRgb = ex === "confirmed" ? "244,63,94" : ex === "likely" ? "245,158,11" : ex === "poc" ? "56,189,248" : "100,116,139";
+            const bg = cnt ? `rgba(${baseRgb},${alpha})` : "transparent";
+            const laneGuess = ex === "confirmed" ? "confirmed_exploited" : (ex === "likely" || ex === "poc") ? "early_signal" : "context";
+            return `<td><div class="ei-cell${cnt ? "" : " ei-empty"}" style="background:${bg}" ${cnt ? `data-ei-expl="${esc(ex)}" data-ei-lane="${esc(laneGuess)}"` : ""} title="${esc(EXPL_FR[ex] || ex)} × ${esc(eiImpLbls[im] || im)} : ${cnt} signal(aux)${c.kev ? " dont " + c.kev + " KEV" : ""}">
+              <span class="ei-num">${cnt || "·"}</span>
+              ${c.kev ? `<span class="ei-kev">${c.kev} KEV</span>` : ""}
+            </div></td>`;
+          }).join("") + `</tr>`;
+      }).join("") + `</tbody></table></div><div class="muted" style="margin-top:6px">Cliquez sur une cellule non vide pour filtrer directement l'onglet <em>À trier</em>.</div>`;
+
+    // 4. Matrice CVSS × EPSS (log / linéaire + filtre file + clic détail)
+    const allPts = tr.cvss_epss_matrix || [];
+    const mMeta = tr.cvss_epss_meta || {};
+    const mPts = state.trendMatrixLane === "all" ? allPts : allPts.filter(p => p.lane === state.trendMatrixLane);
+    const useLog = state.trendMatrixScale === "log";
+    const MW = 520, MH = 270, MP = 46;
     const xC = c => MP + (Math.max(0, Math.min(10, c)) / 10) * (MW - 2 * MP);
-    const yE = e => MH - MP - Math.max(0, Math.min(1, e)) * (MH - 2 * MP);
+    const logMin = Math.log10(0.001), logMax = Math.log10(1.0);
+    const yE = e => {
+      const clamped = Math.max(0, Math.min(1, e));
+      if (!useLog) return MH - MP - clamped * (MH - 2 * MP);
+      const norm = (Math.log10(Math.max(0.001, clamped)) - logMin) / (logMax - logMin);
+      return MH - MP - Math.max(0, Math.min(1, norm)) * (MH - 2 * MP);
+    };
     const qX = xC(7), qY = yE(0.15);
+    const yTicks = useLog ? [0.001, 0.01, 0.05, 0.15, 0.5, 1.0] : [0, 0.15, 0.5, 1.0];
     let mSvg = `<svg viewBox="0 0 ${MW} ${MH}" width="100%" style="max-height:280px">
       <line x1="${qX}" y1="${MP}" x2="${qX}" y2="${MH - MP}" stroke="var(--border)" stroke-dasharray="4 4"/>
       <line x1="${MP}" y1="${qY}" x2="${MW - MP}" y2="${qY}" stroke="var(--border)" stroke-dasharray="4 4"/>
       <line x1="${MP}" y1="${MH - MP}" x2="${MW - MP}" y2="${MH - MP}" stroke="var(--text-muted)"/>
       <line x1="${MP}" y1="${MP}" x2="${MP}" y2="${MH - MP}" stroke="var(--text-muted)"/>
       <text x="${qX}" y="${MH - MP + 13}" fill="var(--text-muted)" font-size="9.5" text-anchor="middle">7.0</text>
-      <text x="${MP - 5}" y="${qY + 3}" fill="var(--text-muted)" font-size="9.5" text-anchor="end">15%</text>
       <text x="${MW / 2}" y="${MH - 8}" fill="var(--text-muted)" font-size="10.5" text-anchor="middle">CVSS (0 → 10)</text>
-      <text x="14" y="${MH / 2}" fill="var(--text-muted)" font-size="10.5" text-anchor="middle" transform="rotate(-90 14 ${MH / 2})">EPSS (0 → 100%)</text>`;
-    pts.forEach(p => {
-      const col = p.lane === "confirmed_exploited" ? "var(--red)" : p.lane === "early_signal" ? "var(--amb)" : "var(--gry)";
-      mSvg += `<circle cx="${xC(p.cvss).toFixed(1)}" cy="${yE(p.epss).toFixed(1)}" r="${p.kev ? 5.5 : 4}" fill="${col}" fill-opacity="0.82" stroke="${p.kev ? '#fff' : 'none'}" stroke-width="1"><title>${esc(p.signal_key)} · CVSS ${p.cvss} · EPSS ${fmtPct(p.epss)}</title></circle>`;
+      <text x="12" y="${MH / 2}" fill="var(--text-muted)" font-size="10" text-anchor="middle" transform="rotate(-90 12 ${MH / 2})">EPSS (${useLog ? "échelle log" : "linéaire"})</text>
+      <text x="${MW - MP - 4}" y="${MP + 11}" fill="var(--red)" font-size="9" text-anchor="end" opacity="0.75">Priorité critique</text>
+      <text x="${MP + 4}" y="${MP + 11}" fill="var(--amb)" font-size="9" opacity="0.75">Exploitabilité furtive</text>
+      <text x="${MW - MP - 4}" y="${MH - MP - 6}" fill="var(--text-muted)" font-size="9" text-anchor="end" opacity="0.75">Sévère à surveiller</text>
+      <text x="${MP + 4}" y="${MH - MP - 6}" fill="var(--text-muted)" font-size="9" opacity="0.65">Risque contenu</text>`;
+    yTicks.forEach(tk => {
+      const yy = yE(tk);
+      const lbl = tk < 0.01 ? (tk * 100).toFixed(1) + "%" : (tk * 100).toFixed(0) + "%";
+      mSvg += `<text x="${MP - 5}" y="${(yy + 3).toFixed(1)}" fill="var(--text-muted)" font-size="9" text-anchor="end">${lbl}</text>`;
     });
-    mSvg += `</svg><div class="chart-legend"><span class="legend-item"><span class="swatch" style="background:var(--red);border-radius:50%"></span>Confirmé exploité</span><span class="legend-item"><span class="swatch" style="background:var(--amb);border-radius:50%"></span>Signal précoce</span><span class="legend-item"><span class="swatch" style="background:var(--gry);border-radius:50%"></span>Contexte</span><span class="legend-item">Contour blanc = KEV</span></div>`;
+    mPts.forEach(p => {
+      const col = p.lane === "confirmed_exploited" ? "var(--red)" : p.lane === "early_signal" ? "var(--amb)" : "var(--gry)";
+      const r = p.ransomware ? 6.5 : p.kev ? 5.2 : 4;
+      const stroke = p.ransomware ? "#f43f5e" : p.kev ? "#fff" : "none";
+      const sw = p.ransomware ? 2 : 1;
+      mSvg += `<circle class="svg-click" data-open-sig="${esc(p.signal_key)}" cx="${xC(p.cvss).toFixed(1)}" cy="${yE(p.epss).toFixed(1)}" r="${r}" fill="${col}" fill-opacity="0.82" stroke="${stroke}" stroke-width="${sw}"><title>${esc(p.signal_key)} (${esc(p.product || "")}) · CVSS ${p.cvss} · EPSS ${fmtPct(p.epss)}${p.kev ? " · KEV" : ""}${p.ransomware ? " · Ransomware" : ""} — cliquer pour ouvrir</title></circle>`;
+    });
+    mSvg += `</svg>`;
+    const mq = mMeta.quadrants || {};
+    const mFooter = `<div class="chart-legend">
+      <span class="legend-item"><span class="swatch" style="background:var(--red);border-radius:50%"></span>Confirmé</span>
+      <span class="legend-item"><span class="swatch" style="background:var(--amb);border-radius:50%"></span>Précoce</span>
+      <span class="legend-item"><span class="swatch" style="background:var(--gry);border-radius:50%"></span>Contexte</span>
+      <span class="legend-item">Contour blanc = KEV · Halo rouge = Ransomware</span>
+    </div>
+    <div class="quad-grid">
+      <div class="quad-item"><strong style="color:var(--red)">Priorité critique</strong> : ${mq.critical_priority || 0}</div>
+      <div class="quad-item"><strong style="color:var(--amb)">Exploit. furtive</strong> : ${mq.stealth_exploit || 0}</div>
+      <div class="quad-item"><strong>Sévère à surveiller</strong> : ${mq.severe_watch || 0}</div>
+      <div class="quad-item"><span class="muted">Risque contenu :</span> ${mq.contained || 0}</div>
+    </div>
+    <div class="muted" style="margin-top:6px">${mPts.length} affiché(s) / ${mMeta.with_both || allPts.length} avec CVSS+EPSS${mMeta.truncated ? ` (${mMeta.truncated} tronqué(s))` : ""} · ${mMeta.missing_cvss || 0} sans CVSS · ${mMeta.missing_epss || 0} sans EPSS</div>`;
 
-    // Trajectoires EPSS
-    const trajs = tr.epss_trajectories || [];
+    // 5. Trajectoires EPSS (axe X chronologique réel + toggle Δ7j/Δ30j)
+    const epssWin = state.trendEpssWindow;
+    const trajs = epssWin === "30d" ? (tr.epss_trajectories_30d || []) : (tr.epss_trajectories_7d || tr.epss_trajectories || []);
     const cols = ["#f43f5e", "#f59e0b", "#38bdf8", "#10b981", "#a78bfa", "#fb7185", "#60a5fa", "#34d399"];
-    let tHtml = `<p class="muted">Pas encore d'historique EPSS multi-points en hausse.</p>`;
+    let tHtml = `<p class="muted">Pas encore d'historique EPSS multi-points en hausse sur ${epssWin === "30d" ? "30 j" : "7 j"}.</p>`;
     if (trajs.length) {
-      const maxE = Math.max(0.05, ...trajs.flatMap(t => t.series.map(pt => pt.epss)));
-      const maxL = Math.max(2, ...trajs.map(t => t.series.length));
+      const allDates = Array.from(new Set(trajs.flatMap(t => (t.series || []).map(pt => pt.date)).filter(Boolean))).sort();
+      const dateMs = d => Date.parse(d + "T00:00:00Z") || 0;
+      const minMs = allDates.length ? dateMs(allDates[0]) : 0;
+      const maxMs = allDates.length ? dateMs(allDates[allDates.length - 1]) : 1;
+      const spanMs = Math.max(86400000, maxMs - minMs);
+      const xDate = d => MP + ((dateMs(d) - minMs) / spanMs) * (MW - 2 * MP);
+      const maxE = Math.max(0.05, ...trajs.flatMap(t => (t.series || []).map(pt => pt.epss)));
       let eSvg = `<svg viewBox="0 0 ${MW} ${MH}" width="100%" style="max-height:280px">
         <line x1="${MP}" y1="${MH - MP}" x2="${MW - MP}" y2="${MH - MP}" stroke="var(--text-muted)"/>
         <line x1="${MP}" y1="${MP}" x2="${MP}" y2="${MH - MP}" stroke="var(--text-muted)"/>
-        <text x="${MP - 6}" y="${MP + 4}" fill="var(--text-muted)" font-size="10" text-anchor="end">${(maxE * 100).toFixed(0)}%</text>
-        <text x="${MP - 6}" y="${MH - MP}" fill="var(--text-muted)" font-size="10" text-anchor="end">0%</text>`;
-      trajs.forEach((t, i) => {
-        const d = t.series.map((pt, j) => `${j ? "L" : "M"}${(MP + (j / Math.max(1, maxL - 1)) * (MW - 2 * MP)).toFixed(1)},${(MH - MP - (pt.epss / maxE) * (MH - 2 * MP)).toFixed(1)}`).join(" ");
-        eSvg += `<path d="${d}" fill="none" stroke="${cols[i % cols.length]}" stroke-width="2.2"><title>${esc(t.signal_key)} · Δ7j ${fmtDelta(t.delta_7d)}</title></path>`;
+        <text x="${MP - 6}" y="${MP + 4}" fill="var(--text-muted)" font-size="9.5" text-anchor="end">${(maxE * 100).toFixed(0)}%</text>
+        <text x="${MP - 6}" y="${(MH / 2 + 3).toFixed(1)}" fill="var(--text-muted)" font-size="9.5" text-anchor="end">${(maxE * 50).toFixed(0)}%</text>
+        <text x="${MP - 6}" y="${MH - MP}" fill="var(--text-muted)" font-size="9.5" text-anchor="end">0%</text>`;
+      // Graduations de dates réelles sur l'axe X
+      const tickIdxs = allDates.length <= 4
+        ? allDates.map((_, i) => i)
+        : Array.from(new Set([0, Math.floor((allDates.length - 1) / 3), Math.floor(2 * (allDates.length - 1) / 3), allDates.length - 1]));
+      tickIdxs.forEach(i => {
+        const dt = allDates[i];
+        if (!dt) return;
+        const xx = xDate(dt);
+        eSvg += `<line x1="${xx.toFixed(1)}" y1="${MP}" x2="${xx.toFixed(1)}" y2="${MH - MP}" stroke="var(--border)" stroke-dasharray="2 3"/>`;
+        eSvg += `<text x="${xx.toFixed(1)}" y="${MH - MP + 15}" fill="var(--text-muted)" font-size="9.5" text-anchor="middle">${esc(dt.slice(5))}</text>`;
       });
-      eSvg += `</svg><div class="chart-legend">` + trajs.map((t, i) =>
-        `<span class="legend-item"><span class="swatch" style="background:${cols[i % cols.length]}"></span><a class="cve-link mono" href="${cveUrl(t.signal_key)}" target="_blank" rel="noopener noreferrer">${esc(t.signal_key)} ↗</a> (${fmtPct(t.epss)})</span>`
-      ).join("") + `</div>`;
+      trajs.forEach((t, i) => {
+        const col = cols[i % cols.length];
+        const pts = (t.series || []).filter(pt => pt.date);
+        const dStr = pts.map((pt, j) => `${j ? "L" : "M"}${xDate(pt.date).toFixed(1)},${(MH - MP - (pt.epss / maxE) * (MH - 2 * MP)).toFixed(1)}`).join(" ");
+        const deltaVal = epssWin === "30d" ? t.delta_30d : t.delta_7d;
+        eSvg += `<path class="svg-click" data-open-sig="${esc(t.signal_key)}" d="${dStr}" fill="none" stroke="${col}" stroke-width="2.2"><title>${esc(t.signal_key)} · Δ${epssWin} ${fmtDelta(deltaVal)}</title></path>`;
+        const last = pts[pts.length - 1];
+        if (last) {
+          eSvg += `<circle class="svg-click" data-open-sig="${esc(t.signal_key)}" cx="${xDate(last.date).toFixed(1)}" cy="${(MH - MP - (last.epss / maxE) * (MH - 2 * MP)).toFixed(1)}" r="3.5" fill="${col}"><title>${esc(t.signal_key)} · ${esc(last.date)} : ${fmtPct(last.epss)}</title></circle>`;
+        }
+      });
+      eSvg += `</svg><div class="chart-legend">` + trajs.map((t, i) => {
+        const deltaVal = epssWin === "30d" ? t.delta_30d : t.delta_7d;
+        return `<span class="legend-item svg-click" data-open-sig="${esc(t.signal_key)}"><span class="swatch" style="background:${cols[i % cols.length]}"></span><span class="cve-link mono">${esc(t.signal_key)}</span> (${fmtPct(t.epss)}, ${fmtDelta(deltaVal)})</span>`;
+      }).join("") + `</div>`;
       tHtml = eSvg;
     }
 
-    const topP = (tr.top_products || []).map(p => `<tr><td>${esc(p.name)}</td><td>${p.early_signal}</td><td>${p.confirmed_exploited}</td><td>${p.total}</td></tr>`).join("");
+    // 6. Top familles CWE
+    const cwes = tr.top_cwe || [];
+    const maxCwe = Math.max(1, ...cwes.map(c => c.total || 0));
+    const cweHtml = cwes.length
+      ? cwes.map(c => {
+          const wConf = (c.confirmed_exploited / maxCwe) * 100;
+          const wEarly = (c.early_signal / maxCwe) * 100;
+          const wCtx = (c.context / maxCwe) * 100;
+          return `<div class="cwe-row" data-filter-cwe="${esc(c.cwe)}" title="Filtrer sur ${esc(c.cwe)} dans À trier">
+            <div><strong class="mono">${esc(c.cwe)}</strong><div class="muted">${esc(c.label !== c.cwe ? c.label : "")}</div></div>
+            <div class="cwe-bar">
+              ${wConf ? `<div style="width:${wConf.toFixed(1)}%;background:var(--red)"></div>` : ""}
+              ${wEarly ? `<div style="width:${wEarly.toFixed(1)}%;background:var(--amb)"></div>` : ""}
+              ${wCtx ? `<div style="width:${wCtx.toFixed(1)}%;background:var(--gry)"></div>` : ""}
+            </div>
+            <div style="text-align:right"><strong>${c.total}</strong>${c.critical_high ? `<div class="muted">${c.critical_high} crit/él.</div>` : ""}</div>
+          </div>`;
+        }).join("")
+      : `<p class="muted">Aucune CWE renseignée sur les signaux actifs.</p>`;
+
+    // 7. Cycle de vie : Promotions & Réactivations
+    const lc = tr.lifecycle || { has_history: false, runs_analyzed: 0, counts: {}, recent_promotions: [], reactivations: [] };
+    const lcc = lc.counts || {};
+    const promoRows = (lc.recent_promotions || []).map(p => `<tr class="click-row" data-open-sig="${esc(p.signal_key)}">
+      <td class="mono"><span class="cve-link">${esc(p.signal_key)}</span></td>
+      <td>${esc(LANE_FR[p.from_lane] || p.from_lane)} → <strong>${esc(LANE_FR[p.to_lane] || p.to_lane)}</strong></td>
+      <td class="muted">${esc(p.product)}</td>
+      <td class="mono">${esc(p.date)}</td>
+    </tr>`).join("");
+    const reactRows = (lc.reactivations || []).map(r => `<tr class="click-row" data-open-sig="${esc(r.signal_key)}">
+      <td class="mono"><span class="cve-link">${esc(r.signal_key)}</span></td>
+      <td><span class="pill ${r.lane === "confirmed_exploited" ? "p-red" : "p-amb"}">${esc(LANE_FR[r.lane] || r.lane)}</span></td>
+      <td class="muted">${r.age_days} j (${esc(r.published_at)})</td>
+      <td class="muted">${esc((r.reasons || []).join(", "))}</td>
+    </tr>`).join("");
+    const lifecycleHtml = `
+      <div class="toolbar-row" style="margin-bottom:10px">
+        <span class="pill p-amb">Ctx → Précoce : ${lcc.context_to_early || 0}</span>
+        <span class="pill p-red">Précoce → Confirmé : ${lcc.early_to_confirmed || 0}</span>
+        <span class="pill p-red">Nouveaux KEV : ${lcc.new_kev || 0}</span>
+        <span class="pill p-blu">Nouveaux PoC : ${lcc.new_poc || 0}</span>
+        <span class="pill p-gry">Réactivations (&gt; 30 j) : ${lcc.reactivated || 0}</span>
+        <span class="muted" style="margin-left:auto">${lc.runs_analyzed || 0} run(s) analysé(s)</span>
+      </div>
+      <div class="grid-2">
+        <div>
+          <div class="kpi-label" style="margin-bottom:6px">Promotions récentes (14 j)</div>
+          <table><thead><tr><th>Signal</th><th>Transition</th><th>Produit</th><th>Date</th></tr></thead><tbody>${promoRows || `<tr><td colspan="4" class="muted">${lc.has_history ? "Aucune promotion inter-file sur 14 j." : "En attente d'au moins 2 runs historisés."}</td></tr>`}</tbody></table>
+        </div>
+        <div>
+          <div class="kpi-label" style="margin-bottom:6px">Réactivations de CVE anciennes (&gt; 30 j)</div>
+          <table><thead><tr><th>Signal</th><th>File</th><th>Âge</th><th>Motif</th></tr></thead><tbody>${reactRows || '<tr><td colspan="4" class="muted">Aucune réactivation détectée.</td></tr>'}</tbody></table>
+        </div>
+      </div>`;
+
+    // 8. Heatmap 14j + Top Produits / Éditeurs aval
+    const pMode = state.trendProductMode;
+    const hm = tr.heatmap_14d || { days: [], root: [], downstream: [] };
+    const hmDays = hm.days || [];
+    const hmRows = pMode === "downstream" ? (hm.downstream || []) : (hm.root || []);
+    const hmMax = Math.max(1, ...hmRows.flatMap(r => r.counts || []));
+    const heatHtml = hmRows.length
+      ? `<div style="overflow-x:auto"><table class="heat-table"><thead><tr><th class="heat-name">${pMode === "downstream" ? "Éditeur aval" : "Produit racine"}</th>` +
+        hmDays.map(d => `<th>${esc(d.slice(8))}</th>`).join("") +
+        `<th>Tot.</th></tr></thead><tbody>` +
+        hmRows.map(r => `<tr><th class="heat-name" title="${esc(r.name)}">${esc(r.name)}</th>` +
+          (r.counts || []).map((cnt, idx) => {
+            const bg = cnt ? `rgba(245,158,11,${(0.18 + 0.72 * (cnt / hmMax)).toFixed(2)})` : "var(--bg-elev)";
+            return `<td class="heat-cell" style="background:${bg}" title="${esc(r.name)} · ${esc(hmDays[idx] || "")} : ${cnt}">${cnt || ""}</td>`;
+          }).join("") +
+          `<td style="text-align:right;font-weight:700;padding-left:6px">${r.total}</td></tr>`
+        ).join("") + `</tbody></table></div>`
+      : `<p class="muted">Pas assez d'activité sur 14 jours pour la heatmap.</p>`;
+
+    const pList = pMode === "downstream" ? (tr.top_downstream || []) : (tr.top_products || []);
+    const trendArrow = t => t === "up" ? `<span class="trend-up">↗ hausse</span>` : t === "down" ? `<span class="trend-down">↘ baisse</span>` : `<span class="trend-flat">→ stable</span>`;
+    const topPRows = pList.map(p => `<tr class="click-row" data-filter-prod-mode="${esc(pMode)}" data-filter-prod="${esc(pMode === "downstream" ? p.name : (p.product || p.name))}">
+      <td><strong>${esc(p.name)}</strong></td>
+      <td>${p.early_signal || 0}</td>
+      <td>${p.confirmed_exploited || 0}</td>
+      <td>${p.context || 0}</td>
+      <td>${p.critical || 0}</td>
+      ${pMode === "root" ? `<td>${p.ransomware ? `<span class="pill p-red">${p.ransomware}</span>` : "0"}</td>` : ""}
+      <td>${trendArrow(p.trend_7d)}</td>
+      <td><strong>${p.total}</strong></td>
+    </tr>`).join("");
 
     document.getElementById("panel-trends").innerHTML = `
+      ${kpiHtml}
       <div class="card">
-        <h2>Évolution journalière (14 jours) par file <label class="chk" style="margin:0"><input type="checkbox" id="chkHideCtx" ${hideCtx ? "checked" : ""}> Masquer « Contexte »</label></h2>
+        <h2>
+          <span>Évolution temporelle (${win} j) par file</span>
+          <div class="toolbar-row">
+            <div class="seg-group">
+              ${[7, 14, 30, 90].map(d => `<button class="seg-btn${win === d ? " active" : ""}" data-trend-win="${d}">${d} j</button>`).join("")}
+            </div>
+            <div class="seg-group">
+              <button class="seg-btn${mode === "published" ? " active" : ""}" data-trend-dmode="published">Par publication</button>
+              <button class="seg-btn${mode === "activity" ? " active" : ""}" data-trend-dmode="activity">Par activité</button>
+            </div>
+            <label class="chk" style="margin:0"><input type="checkbox" id="chkHideCtx" ${hideCtx ? "checked" : ""}> Masquer « Contexte »</label>
+          </div>
+        </h2>
         ${legHtml}${dSvg}
       </div>
       <div class="grid-2">
-        <div class="card"><h2>Matrice CVSS × EPSS</h2>${mSvg}</div>
-        <div class="card"><h2>Trajectoires EPSS (hausses Δ7j)</h2>${tHtml}</div>
+        <div class="card">
+          <h2><span>Matrice Exploitation × Impact</span></h2>
+          ${eiHtml}
+        </div>
+        <div class="card">
+          <h2><span>Top familles de failles (CWE)</span></h2>
+          ${cweHtml}
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h2>
+            <span>Matrice CVSS × EPSS</span>
+            <div class="toolbar-row">
+              <div class="seg-group">
+                <button class="seg-btn${useLog ? " active" : ""}" data-trend-mscale="log">Log</button>
+                <button class="seg-btn${!useLog ? " active" : ""}" data-trend-mscale="linear">Linéaire</button>
+              </div>
+              <div class="seg-group">
+                <button class="seg-btn${state.trendMatrixLane === "all" ? " active" : ""}" data-trend-mlane="all">Toutes</button>
+                <button class="seg-btn${state.trendMatrixLane === "early_signal" ? " active" : ""}" data-trend-mlane="early_signal">Préc.</button>
+                <button class="seg-btn${state.trendMatrixLane === "confirmed_exploited" ? " active" : ""}" data-trend-mlane="confirmed_exploited">Conf.</button>
+                <button class="seg-btn${state.trendMatrixLane === "context" ? " active" : ""}" data-trend-mlane="context">Ctx</button>
+              </div>
+            </div>
+          </h2>
+          ${mSvg}${mFooter}
+        </div>
+        <div class="card">
+          <h2>
+            <span>Trajectoires EPSS (hausses ${epssWin === "30d" ? "Δ30j" : "Δ7j"})</span>
+            <div class="seg-group">
+              <button class="seg-btn${epssWin === "7d" ? " active" : ""}" data-trend-ewin="7d">Δ7 j</button>
+              <button class="seg-btn${epssWin === "30d" ? " active" : ""}" data-trend-ewin="30d">Δ30 j</button>
+            </div>
+          </h2>
+          ${tHtml}
+        </div>
       </div>
       <div class="card">
-        <h2>Top produits racines actifs</h2>
-        <table><thead><tr><th>Produit</th><th>Précoce</th><th>Confirmé exploité</th><th>Total</th></tr></thead><tbody>${topP || '<tr><td colspan="4" class="muted">Aucune donnée.</td></tr>'}</tbody></table>
+        <h2><span>Cycle de vie : promotions &amp; réactivations</span></h2>
+        ${lifecycleHtml}
+      </div>
+      <div class="card">
+        <h2>
+          <span>Heatmap 14 j &amp; classement ${pMode === "downstream" ? "éditeurs aval" : "produits racines"}</span>
+          <div class="seg-group">
+            <button class="seg-btn${pMode === "root" ? " active" : ""}" data-trend-pmode="root">Produits racines</button>
+            <button class="seg-btn${pMode === "downstream" ? " active" : ""}" data-trend-pmode="downstream">Éditeurs aval</button>
+          </div>
+        </h2>
+        ${heatHtml}
+        <div style="overflow-x:auto;margin-top:12px">
+          <table><thead><tr><th>${pMode === "downstream" ? "Éditeur aval" : "Produit"}</th><th>Précoce</th><th>Confirmé</th><th>Contexte</th><th>Critiques</th>${pMode === "root" ? "<th>Ransomware</th>" : ""}<th>Tendance 7 j</th><th>Total</th></tr></thead><tbody>${topPRows || `<tr><td colspan="${pMode === "root" ? 8 : 7}" class="muted">Aucune donnée.</td></tr>`}</tbody></table>
+        </div>
+        ${pMode === "root" && tr.unidentified_product_count ? `<div class="muted" style="margin-top:8px">${tr.unidentified_product_count} signal(aux) actif(s) sans produit identifié (non inclus dans le top 15).</div>` : ""}
       </div>`;
     document.getElementById("chkHideCtx").onchange = e => { state.hideContextTrend = e.target.checked; renderTrends(); };
   }
@@ -1066,6 +1420,30 @@
   document.addEventListener("click", e => {
     if (e.target.closest("a[data-ext='1']")) return;
     if (e.target.closest("[data-toggle-exec]")) { state.execCollapsed = !state.execCollapsed; renderExecSummary(); return; }
+    const twBtn = e.target.closest("[data-trend-win]");
+    if (twBtn) { state.trendWindow = Number(twBtn.dataset.trendWin) || 14; renderTrends(); return; }
+    const dmBtn = e.target.closest("[data-trend-dmode]");
+    if (dmBtn) { state.trendDateMode = dmBtn.dataset.trendDmode; renderTrends(); return; }
+    const msBtn = e.target.closest("[data-trend-mscale]");
+    if (msBtn) { state.trendMatrixScale = msBtn.dataset.trendMscale; renderTrends(); return; }
+    const mlBtn = e.target.closest("[data-trend-mlane]");
+    if (mlBtn) { state.trendMatrixLane = mlBtn.dataset.trendMlane; renderTrends(); return; }
+    const ewBtn = e.target.closest("[data-trend-ewin]");
+    if (ewBtn) { state.trendEpssWindow = ewBtn.dataset.trendEwin; renderTrends(); return; }
+    const pmBtn = e.target.closest("[data-trend-pmode]");
+    if (pmBtn) { state.trendProductMode = pmBtn.dataset.trendPmode; renderTrends(); return; }
+    const openSig = e.target.closest("[data-open-sig]");
+    if (openSig) { openDetail(openSig.dataset.openSig); return; }
+    const eiCell = e.target.closest("[data-ei-expl]");
+    if (eiCell) { switchToTriage({ lane: eiCell.dataset.eiLane, expl: eiCell.dataset.eiExpl }); return; }
+    const cweRow = e.target.closest("[data-filter-cwe]");
+    if (cweRow) { switchToTriage({ search: cweRow.dataset.filterCwe }); return; }
+    const prodRow = e.target.closest("[data-filter-prod]");
+    if (prodRow) {
+      if (prodRow.dataset.filterProdMode === "downstream") switchToTriage({ search: prodRow.dataset.filterProd });
+      else switchToTriage({ product: prodRow.dataset.filterProd });
+      return;
+    }
     const laneBtn = e.target.closest(".lane-btn");
     if (laneBtn) { state.lane = laneBtn.dataset.lane; state.page = 1; renderQueue(); return; }
     const grp = e.target.closest("[data-toggle-group]");

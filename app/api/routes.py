@@ -162,8 +162,11 @@ def api_v3_health(request: Request) -> dict[str, Any]:
 
 
 @router.get("/api/v3/trends")
-def api_v3_trends(request: Request) -> dict[str, Any]:
-    return _metrics(request).get_trends()
+def api_v3_trends(
+    request: Request,
+    days: int = Query(default=14, ge=7, le=90),
+) -> dict[str, Any]:
+    return _metrics(request).get_trends(window_days=days)
 
 
 @router.get("/api/v3/brief.md", response_class=PlainTextResponse)

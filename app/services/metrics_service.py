@@ -232,84 +232,608 @@ class MetricsService:
             )
         return out
 
-    def get_trends(self, now: datetime | None = None) -> dict[str, Any]:
-        """Données légères pour l'onglet secondaire `Tendances` (14j empilé par file, matrice, EPSS)."""
-        ref_now = now or datetime.now(timezone.utc)
-        days = [(ref_now - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(13, -1, -1)]
-        day_set = set(days)
-        signals = self.repo.list_signals_v3(limit=2000)
+    _CWE_LABELS_FR: dict[str, str] = {
+        "CWE-20": "Validation d'entrée",
+        "CWE-22": "Traversée de répertoire",
+        "CWE-77": "Injection de commande",
+        "CWE-78": "Injection OS (RCE)",
+        "CWE-79": "XSS",
+        "CWE-89": "Injection SQL",
+        "CWE-94": "Injection de code (RCE)",
+        "CWE-119": "Débordement mémoire",
+        "CWE-120": "Buffer overflow",
+        "CWE-125": "Lecture hors bornes",
+        "CWE-190": "Dépassement d'entier",
+        "CWE-200": "Fuite d'information",
+        "CWE-264": "Permissions / privilèges",
+        "CWE-269": "Gestion de privilèges",
+        "CWE-276": "Permissions par défaut",
+        "CWE-284": "Contrôle d'accès",
+        "CWE-287": "Authentification",
+        "CWE-288": "Contournement auth",
+        "CWE-295": "Validation certificat",
+        "CWE-306": "Auth manquante",
+        "CWE-352": "CSRF",
+        "CWE-362": "Race condition",
+        "CWE-400": "Déni de service (ressources)",
+        "CWE-416": "Use-after-free",
+        "CWE-434": "Upload dangereux",
+        "CWE-476": "Déréférencement NULL",
+        "CWE-502": "Désérialisation",
+        "CWE-522": "Identifiants faibles",
+        "CWE-601": "Redirection ouverte",
+        "CWE-611": "XXE",
+        "CWE-732": "Permissions incorrectes",
+        "CWE-787": "Écriture hors bornes",
+        "CWE-798": "Secrets codés en dur",
+        "CWE-862": "Autorisation manquante",
+        "CWE-863": "Autorisation incorrecte",
+        "CWE-918": "SSRF",
+        "CWE-1321": "Prototype pollution",
+    }
 
-        daily_map: dict[str, dict[str, int]] = {
-            d: {"confirmed_exploited": 0, "early_signal": 0, "context": 0} for d in days
+    def _compute_lifecycle_transitions(self, active_signals: list[dict[str, Any]], ref_now: datetime) -> dict[str, Any]:
+        """Détecte promotions inter-files, nouveaux PoC/KEV et réactivations depuis `signal_snapshots_v3`."""
+        lane_rank = {"context": 0, "early_signal": 1, "confirmed_exploited": 2}
+        prod_by_key = {
+            s["signal_key"]: f"{s['product']['vendor']} / {s['product']['name']}"
+            for s in active_signals
         }
-        prod_counter: Counter[str] = Counter()
-        prod_early: Counter[str] = Counter()
-        prod_conf: Counter[str] = Counter()
+        epss_by_key = {
+            s["signal_key"]: s["status_refs"]["epss"].get("value")
+            for s in active_signals
+        }
+
+        with self.repo.db.session() as conn:
+            rows = conn.execute(
+                """
+                SELECT run_id, snapshot_date, signal_key, lane, kev_state, has_verified_poc, captured_at
+                FROM signal_snapshots_v3
+                ORDER BY captured_at ASC, id ASC
+                """
+            ).fetchall()
+
+        distinct_runs = sorted({str(r["run_id"]) for r in rows})
+        prev_by_sig: dict[str, dict[str, Any]] = {}
+        seen_transitions: set[tuple[str, str, str]] = set()
+        counts = {
+            "context_to_early": 0,
+            "early_to_confirmed": 0,
+            "context_to_confirmed": 0,
+            "new_poc": 0,
+            "new_kev": 0,
+            "reactivated": 0,
+        }
+        promotions: list[dict[str, Any]] = []
+        cutoff_14d = (ref_now - timedelta(days=14)).strftime("%Y-%m-%d")
+
+        for r in rows:
+            sk = str(r["signal_key"])
+            cur_lane = str(r["lane"])
+            cur_kev = str(r["kev_state"])
+            cur_poc = int(r["has_verified_poc"] or 0)
+            sdate = str(r["snapshot_date"] or "")[:10]
+            prev = prev_by_sig.get(sk)
+            if prev is not None and sdate >= cutoff_14d:
+                old_lane = prev["lane"]
+                if lane_rank.get(cur_lane, 0) > lane_rank.get(old_lane, 0):
+                    tkey = (sk, old_lane, cur_lane)
+                    if tkey not in seen_transitions:
+                        seen_transitions.add(tkey)
+                        if old_lane == "context" and cur_lane == "early_signal":
+                            counts["context_to_early"] += 1
+                        elif old_lane == "early_signal" and cur_lane == "confirmed_exploited":
+                            counts["early_to_confirmed"] += 1
+                        elif old_lane == "context" and cur_lane == "confirmed_exploited":
+                            counts["context_to_confirmed"] += 1
+                        promotions.append(
+                            {
+                                "signal_key": sk,
+                                "from_lane": old_lane,
+                                "to_lane": cur_lane,
+                                "date": sdate,
+                                "product": prod_by_key.get(sk, "Inconnu / Non identifié"),
+                                "epss": epss_by_key.get(sk),
+                            }
+                        )
+                if prev["kev_state"] != "yes" and cur_kev == "yes":
+                    counts["new_kev"] += 1
+                if not prev["has_verified_poc"] and cur_poc:
+                    counts["new_poc"] += 1
+            prev_by_sig[sk] = {"lane": cur_lane, "kev_state": cur_kev, "has_verified_poc": cur_poc}
+
+        promotions.sort(key=lambda x: (x["date"], lane_rank.get(x["to_lane"], 0)), reverse=True)
+
+        # Réactivations : CVE publiée il y a > 30 j mais active / changée récemment (14 j)
+        old_cutoff = ref_now - timedelta(days=30)
+        recent_cutoff = ref_now - timedelta(days=14)
+        reactivations: list[dict[str, Any]] = []
+        for s in active_signals:
+            pub_dt = _parse_dt(s.get("first_published_at"))
+            last_dt = _parse_dt(s.get("last_seen_at"))
+            if not pub_dt or pub_dt >= old_cutoff:
+                continue
+            changes = s.get("changes_since_last_run") or []
+            hot_changes = [
+                c.get("label") or c.get("type")
+                for c in changes
+                if c.get("type") in ("kev_added", "new_poc", "epss_jump", "lane_promoted", "advisory_modified")
+            ]
+            if hot_changes or (last_dt and last_dt >= recent_cutoff and s["lane"] != "context"):
+                reactivations.append(
+                    {
+                        "signal_key": s["signal_key"],
+                        "lane": s["lane"],
+                        "published_at": str(s.get("first_published_at") or "")[:10],
+                        "last_seen_at": str(s.get("last_seen_at") or "")[:10],
+                        "age_days": (ref_now - pub_dt).days,
+                        "product": f"{s['product']['vendor']} / {s['product']['name']}",
+                        "reasons": hot_changes[:2] or ["activité récente hors contexte"],
+                        "epss": s["status_refs"]["epss"].get("value"),
+                    }
+                )
+        reactivations.sort(key=lambda x: (x["lane"] == "confirmed_exploited", x["lane"] == "early_signal", x["age_days"]), reverse=True)
+        counts["reactivated"] = len(reactivations)
+
+        return {
+            "has_history": len(distinct_runs) >= 2,
+            "runs_analyzed": len(distinct_runs),
+            "counts": counts,
+            "recent_promotions": promotions[:15],
+            "reactivations": reactivations[:15],
+        }
+
+    def get_trends(self, now: datetime | None = None, window_days: int = 14) -> dict[str, Any]:
+        """Données enrichies pour l'onglet `Tendances` (P1+P2+P3) :
+        KPI & couverture, séries 90 j (publication vs activité), matrice 5×5 Exploitation×Impact,
+        matrice CVSS×EPSS avec méta/quadrants, trajectoires EPSS sur axe temps réel (7 j / 30 j),
+        top CWE, top produits & éditeurs aval, heatmap 14 j et cycle de vie (promotions/réactivations).
+        """
+        ref_now = now or datetime.now(timezone.utc)
+        win = max(7, min(90, int(window_days or 14)))
+        days_90 = [(ref_now - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(89, -1, -1)]
+        days_90_set = set(days_90)
+        days_14 = days_90[-14:]
+        days_14_idx = {d: i for i, d in enumerate(days_14)}
+        days_win = days_90[-win:]
+        days_win_set = set(days_win)
+
+        d_7_cut = (ref_now - timedelta(days=7)).strftime("%Y-%m-%d")
+        d_14_cut = (ref_now - timedelta(days=14)).strftime("%Y-%m-%d")
+        d_30_cut = (ref_now - timedelta(days=30)).strftime("%Y-%m-%d")
+        d_60_cut = (ref_now - timedelta(days=60)).strftime("%Y-%m-%d")
+        due_soon_cut = (ref_now + timedelta(days=14)).strftime("%Y-%m-%d")
+
+        signals = self.repo.list_signals_v3(limit=2000)
+        kev_map = self.repo.load_kev_catalog_map()
+
+        lanes_cnt = {"confirmed_exploited": 0, "early_signal": 0, "context": 0}
+        expl_levels = ["confirmed", "likely", "poc", "none", "unknown"]
+        impact_levels = ["critical", "high", "medium", "low", "unknown"]
+        by_expl: dict[str, int] = {k: 0 for k in expl_levels}
+        by_imp: dict[str, int] = {k: 0 for k in impact_levels}
+
+        ei_cells: dict[str, dict[str, dict[str, int]]] = {
+            e: {
+                imp: {"count": 0, "kev": 0, "early_signal": 0, "confirmed_exploited": 0, "context": 0}
+                for imp in impact_levels
+            }
+            for e in expl_levels
+        }
+
+        pub_90: dict[str, dict[str, int]] = {
+            d: {"confirmed_exploited": 0, "early_signal": 0, "context": 0} for d in days_90
+        }
+        act_90: dict[str, dict[str, int]] = {
+            d: {"confirmed_exploited": 0, "early_signal": 0, "context": 0} for d in days_90
+        }
+
+        prod_stats: dict[str, dict[str, Any]] = {}
+        down_stats: dict[str, dict[str, Any]] = {}
+        prod_heat: dict[str, list[int]] = defaultdict(lambda: [0] * 14)
+        down_heat: dict[str, list[int]] = defaultdict(lambda: [0] * 14)
+        cwe_stats: dict[str, dict[str, Any]] = {}
+
         matrix_pts: list[dict[str, Any]] = []
-        epss_trajs: list[dict[str, Any]] = []
+        quadrants = {"critical_priority": 0, "stealth_exploit": 0, "severe_watch": 0, "contained": 0}
+        epss_trajs_7d: list[dict[str, Any]] = []
+        epss_trajs_30d: list[dict[str, Any]] = []
+
+        kev_count = 0
+        kev_ransomware_count = 0
+        kev_due_soon_count = 0
+        unidentified_count = 0
+        with_cvss = 0
+        with_epss = 0
+        with_both = 0
+        missing_cvss = 0
+        missing_epss = 0
+        missing_both = 0
+        kev_unknown = 0
+        certfr_unknown = 0
+        nvd_unknown = 0
+
+        recent_7_pub = prev_7_pub = 0
+        recent_7_act = prev_7_act = 0
+        recent_14_pub = prev_14_pub = 0
+        recent_30_pub = prev_30_pub = 0
 
         for s in signals:
-            day = str(s.get("first_published_at") or s.get("first_seen_at") or "")[:10]
-            if day in day_set:
-                daily_map[day][s["lane"]] = daily_map[day].get(s["lane"], 0) + 1
-            pname = f"{s['product']['vendor']} / {s['product']['name']}"
-            if s["product"]["vendor"] not in ("Inconnu", "Non identifié"):
-                prod_counter[pname] += 1
-                if s["lane"] == "early_signal":
-                    prod_early[pname] += 1
-                elif s["lane"] == "confirmed_exploited":
-                    prod_conf[pname] += 1
-            ev = s["status_refs"]["epss"]["value"]
-            if s.get("cvss_score") is not None and ev is not None:
+            lane = s["lane"]
+            lanes_cnt[lane] = lanes_cnt.get(lane, 0) + 1
+
+            ex_lvl = s["exploitation"]["level"] if s["exploitation"]["level"] in by_expl else "unknown"
+            im_lvl = s["impact"]["level"] if s["impact"]["level"] in by_imp else "unknown"
+            by_expl[ex_lvl] += 1
+            by_imp[im_lvl] += 1
+
+            sk = s["signal_key"]
+            cve_id = s.get("cve_id") or (sk if sk.startswith("CVE-") else None)
+            krow = kev_map.get(cve_id) if cve_id else None
+            is_kev = s["status_refs"]["kev"]["state"] == "yes"
+            is_ransomware = bool(krow and int(krow.get("known_ransomware") or 0) == 1)
+            if is_kev:
+                kev_count += 1
+                if is_ransomware:
+                    kev_ransomware_count += 1
+                due = (krow or {}).get("due_date") if krow else None
+                if due and str(due)[:10] <= due_soon_cut:
+                    kev_due_soon_count += 1
+
+            if s["status_refs"]["kev"]["state"] == "unknown":
+                kev_unknown += 1
+            if s["status_refs"]["certfr"]["state"] == "unknown":
+                certfr_unknown += 1
+            if s["status_refs"]["nvd"]["state"] == "unknown":
+                nvd_unknown += 1
+
+            cell = ei_cells[ex_lvl][im_lvl]
+            cell["count"] += 1
+            cell[lane] = cell.get(lane, 0) + 1
+            if is_kev:
+                cell["kev"] += 1
+
+            pub_day = str(s.get("first_published_at") or s.get("first_seen_at") or "")[:10]
+            act_day = str(s.get("last_seen_at") or s.get("first_seen_at") or "")[:10]
+            if pub_day in days_90_set:
+                pub_90[pub_day][lane] = pub_90[pub_day].get(lane, 0) + 1
+            if act_day in days_90_set:
+                act_90[act_day][lane] = act_90[act_day].get(lane, 0) + 1
+
+            if pub_day:
+                if pub_day >= d_7_cut:
+                    recent_7_pub += 1
+                elif pub_day >= d_14_cut:
+                    prev_7_pub += 1
+                if pub_day >= d_14_cut:
+                    recent_14_pub += 1
+                elif pub_day >= (ref_now - timedelta(days=28)).strftime("%Y-%m-%d"):
+                    prev_14_pub += 1
+                if pub_day >= d_30_cut:
+                    recent_30_pub += 1
+                elif pub_day >= d_60_cut:
+                    prev_30_pub += 1
+            if act_day:
+                if act_day >= d_7_cut:
+                    recent_7_act += 1
+                elif act_day >= d_14_cut:
+                    prev_7_act += 1
+
+            vendor = s["product"]["vendor"] or "Inconnu"
+            prod_name = s["product"]["name"] or "Non identifié"
+            is_unidentified = vendor in ("Inconnu", "Non identifié") or prod_name in ("Inconnu", "Non identifié")
+            if is_unidentified:
+                unidentified_count += 1
+            else:
+                pname = f"{vendor} / {prod_name}"
+                ps = prod_stats.setdefault(
+                    pname,
+                    {
+                        "name": pname,
+                        "vendor": vendor,
+                        "product": prod_name,
+                        "total": 0,
+                        "early_signal": 0,
+                        "confirmed_exploited": 0,
+                        "context": 0,
+                        "critical": 0,
+                        "ransomware": 0,
+                        "recent_7d": 0,
+                        "prev_7d": 0,
+                    },
+                )
+                ps["total"] += 1
+                ps[lane] += 1
+                if im_lvl == "critical":
+                    ps["critical"] += 1
+                if is_ransomware:
+                    ps["ransomware"] += 1
+                if act_day >= d_7_cut:
+                    ps["recent_7d"] += 1
+                elif act_day >= d_14_cut:
+                    ps["prev_7d"] += 1
+                if act_day in days_14_idx:
+                    prod_heat[pname][days_14_idx[act_day]] += 1
+
+            for dv in (s["product"].get("downstream_vendors") or []):
+                dv_name = str(dv or "").strip()
+                if not dv_name or dv_name in ("Inconnu", "Non identifié"):
+                    continue
+                ds = down_stats.setdefault(
+                    dv_name,
+                    {
+                        "name": dv_name,
+                        "total": 0,
+                        "early_signal": 0,
+                        "confirmed_exploited": 0,
+                        "context": 0,
+                        "critical": 0,
+                        "recent_7d": 0,
+                        "prev_7d": 0,
+                    },
+                )
+                ds["total"] += 1
+                ds[lane] += 1
+                if im_lvl == "critical":
+                    ds["critical"] += 1
+                if act_day >= d_7_cut:
+                    ds["recent_7d"] += 1
+                elif act_day >= d_14_cut:
+                    ds["prev_7d"] += 1
+                if act_day in days_14_idx:
+                    down_heat[dv_name][days_14_idx[act_day]] += 1
+
+            for raw_cwe in set(s.get("cwes") or []):
+                cwe = str(raw_cwe).strip().upper()
+                if not cwe.startswith("CWE-"):
+                    continue
+                cs = cwe_stats.setdefault(
+                    cwe,
+                    {
+                        "cwe": cwe,
+                        "label": self._CWE_LABELS_FR.get(cwe, cwe),
+                        "total": 0,
+                        "early_signal": 0,
+                        "confirmed_exploited": 0,
+                        "context": 0,
+                        "critical_high": 0,
+                    },
+                )
+                cs["total"] += 1
+                cs[lane] += 1
+                if im_lvl in ("critical", "high"):
+                    cs["critical_high"] += 1
+
+            cvss_val = s.get("cvss_score")
+            epss_val = s["status_refs"]["epss"]["value"]
+            has_cvss = cvss_val is not None
+            has_epss = epss_val is not None
+            if has_cvss:
+                with_cvss += 1
+            else:
+                missing_cvss += 1
+            if has_epss:
+                with_epss += 1
+            else:
+                missing_epss += 1
+            if not has_cvss and not has_epss:
+                missing_both += 1
+
+            if has_cvss and has_epss:
+                with_both += 1
+                cv_f = float(cvss_val)
+                ep_f = float(epss_val)
+                if cv_f >= 7.0 and ep_f >= 0.15:
+                    quadrants["critical_priority"] += 1
+                elif cv_f < 7.0 and ep_f >= 0.15:
+                    quadrants["stealth_exploit"] += 1
+                elif cv_f >= 7.0 and ep_f < 0.15:
+                    quadrants["severe_watch"] += 1
+                else:
+                    quadrants["contained"] += 1
                 matrix_pts.append(
                     {
-                        "signal_key": s["signal_key"],
-                        "cvss": float(s["cvss_score"]),
-                        "epss": float(ev),
-                        "lane": s["lane"],
-                        "kev": s["status_refs"]["kev"]["state"] == "yes",
-                        "product": s["product"]["name"],
-                    }
-                )
-            series = s["status_refs"]["epss"]["series"] or []
-            d7 = s["status_refs"]["epss"].get("delta_7d")
-            if len(series) >= 2 and d7 is not None and d7 >= 0.01:
-                epss_trajs.append(
-                    {
-                        "signal_key": s["signal_key"],
-                        "epss": float(ev or 0.0),
-                        "delta_7d": float(d7),
-                        "lane": s["lane"],
-                        "series": series,
+                        "signal_key": sk,
+                        "cvss": cv_f,
+                        "epss": ep_f,
+                        "delta_7d": float(s["status_refs"]["epss"].get("delta_7d") or 0.0),
+                        "lane": lane,
+                        "kev": is_kev,
+                        "ransomware": is_ransomware,
+                        "product": prod_name,
+                        "impact": im_lvl,
+                        "exploitation": ex_lvl,
                     }
                 )
 
-        matrix_pts.sort(key=lambda p: (0 if p["lane"] == "early_signal" else (1 if p["lane"] == "confirmed_exploited" else 2), -p["epss"]))
-        epss_trajs.sort(key=lambda t: t["delta_7d"], reverse=True)
+            raw_series = s["status_refs"]["epss"]["series"] or []
+            norm_series = sorted(
+                [
+                    {"date": str(pt.get("date") or "")[:10], "epss": float(pt.get("epss") or 0.0)}
+                    for pt in raw_series
+                    if isinstance(pt, dict) and pt.get("date")
+                ],
+                key=lambda pt: pt["date"],
+            )
+            d7 = s["status_refs"]["epss"].get("delta_7d")
+            d30 = s["status_refs"]["epss"].get("delta_30d")
+            if len(norm_series) >= 2 and d7 is not None and float(d7) >= 0.01:
+                epss_trajs_7d.append(
+                    {
+                        "signal_key": sk,
+                        "epss": float(epss_val or 0.0),
+                        "delta_7d": float(d7),
+                        "delta_30d": float(d30) if d30 is not None else None,
+                        "lane": lane,
+                        "series": norm_series,
+                    }
+                )
+            if len(norm_series) >= 2 and d30 is not None and float(d30) >= 0.01:
+                epss_trajs_30d.append(
+                    {
+                        "signal_key": sk,
+                        "epss": float(epss_val or 0.0),
+                        "delta_7d": float(d7) if d7 is not None else None,
+                        "delta_30d": float(d30),
+                        "lane": lane,
+                        "series": norm_series,
+                    }
+                )
+
+        def _delta_pct(cur: int, prev: int) -> float | None:
+            if prev <= 0:
+                return None if cur <= 0 else 100.0
+            return round(((cur - prev) / prev) * 100.0, 1)
+
+        def _trend_dir(recent: int, prev: int) -> str:
+            if recent > prev:
+                return "up"
+            if recent < prev:
+                return "down"
+            return "flat"
+
+        matrix_pts.sort(
+            key=lambda p: (
+                0 if p["lane"] == "early_signal" else (1 if p["lane"] == "confirmed_exploited" else 2),
+                -p["epss"],
+                -p["cvss"],
+            )
+        )
+        max_matrix_pts = 250
+        displayed_matrix = matrix_pts[:max_matrix_pts]
+
+        epss_trajs_7d.sort(key=lambda t: t["delta_7d"], reverse=True)
+        epss_trajs_30d.sort(key=lambda t: t["delta_30d"], reverse=True)
+        top_trajs_7d = epss_trajs_7d[:8]
+        top_trajs_30d = epss_trajs_30d[:8]
+
+        series_90d = [
+            {
+                "date": d,
+                "published": {
+                    "confirmed_exploited": pub_90[d]["confirmed_exploited"],
+                    "early_signal": pub_90[d]["early_signal"],
+                    "context": pub_90[d]["context"],
+                    "total": sum(pub_90[d].values()),
+                },
+                "activity": {
+                    "confirmed_exploited": act_90[d]["confirmed_exploited"],
+                    "early_signal": act_90[d]["early_signal"],
+                    "context": act_90[d]["context"],
+                    "total": sum(act_90[d].values()),
+                },
+            }
+            for d in days_90
+        ]
 
         daily_stacked = [
             {
-                "date": d,
-                "confirmed_exploited": daily_map[d]["confirmed_exploited"],
-                "early_signal": daily_map[d]["early_signal"],
-                "context": daily_map[d]["context"],
-                "total": sum(daily_map[d].values()),
+                "date": row["date"],
+                **row["published"],
             }
-            for d in days
+            for row in series_90d
+            if row["date"] in days_win_set
         ]
-        top_products = [
-            {
-                "name": name,
-                "total": cnt,
-                "early_signal": prod_early[name],
-                "confirmed_exploited": prod_conf[name],
-            }
-            for name, cnt in prod_counter.most_common(12)
+
+        top_products = sorted(
+            [
+                {**p, "trend_7d": _trend_dir(p["recent_7d"], p["prev_7d"])}
+                for p in prod_stats.values()
+            ],
+            key=lambda p: (p["total"], p["confirmed_exploited"], p["early_signal"]),
+            reverse=True,
+        )[:15]
+
+        top_downstream = sorted(
+            [
+                {**p, "trend_7d": _trend_dir(p["recent_7d"], p["prev_7d"])}
+                for p in down_stats.values()
+            ],
+            key=lambda p: (p["total"], p["confirmed_exploited"], p["early_signal"]),
+            reverse=True,
+        )[:15]
+
+        top_cwe = sorted(
+            cwe_stats.values(),
+            key=lambda c: (c["total"], c["critical_high"]),
+            reverse=True,
+        )[:12]
+
+        heat_root_rows = [
+            {"name": p["name"], "counts": prod_heat[p["name"]], "total": sum(prod_heat[p["name"]])}
+            for p in top_products[:10]
         ]
+        heat_down_rows = [
+            {"name": p["name"], "counts": down_heat[p["name"]], "total": sum(down_heat[p["name"]])}
+            for p in top_downstream[:10]
+        ]
+
+        max_ei_cell = max(
+            (ei_cells[e][imp]["count"] for e in expl_levels for imp in impact_levels),
+            default=0,
+        )
+
+        lifecycle = self._compute_lifecycle_transitions(signals, ref_now)
+
         return {
-            "days": days,
+            "default_window": win,
+            "days": days_win,
             "daily_stacked": daily_stacked,
-            "cvss_epss_matrix": matrix_pts[:160],
-            "epss_trajectories": epss_trajs[:8],
+            "series_90d": series_90d,
+            "kpis": {
+                "total_active": len(signals),
+                "lanes": lanes_cnt,
+                "by_exploitation": by_expl,
+                "by_impact": by_imp,
+                "kev_count": kev_count,
+                "kev_ransomware_count": kev_ransomware_count,
+                "kev_due_soon_count": kev_due_soon_count,
+                "period_compare": {
+                    "7_pub": {"current": recent_7_pub, "previous": prev_7_pub, "delta_pct": _delta_pct(recent_7_pub, prev_7_pub)},
+                    "7_act": {"current": recent_7_act, "previous": prev_7_act, "delta_pct": _delta_pct(recent_7_act, prev_7_act)},
+                    "14_pub": {"current": recent_14_pub, "previous": prev_14_pub, "delta_pct": _delta_pct(recent_14_pub, prev_14_pub)},
+                    "30_pub": {"current": recent_30_pub, "previous": prev_30_pub, "delta_pct": _delta_pct(recent_30_pub, prev_30_pub)},
+                },
+                "coverage": {
+                    "with_cvss": with_cvss,
+                    "without_cvss": missing_cvss,
+                    "with_epss": with_epss,
+                    "without_epss": missing_epss,
+                    "with_product": len(signals) - unidentified_count,
+                    "unidentified_product": unidentified_count,
+                    "kev_unknown": kev_unknown,
+                    "certfr_unknown": certfr_unknown,
+                    "nvd_unknown": nvd_unknown,
+                },
+            },
+            "exploitation_impact_matrix": {
+                "expl_levels": expl_levels,
+                "impact_levels": impact_levels,
+                "cells": ei_cells,
+                "max_cell": max_ei_cell,
+            },
+            "cvss_epss_matrix": displayed_matrix,
+            "cvss_epss_meta": {
+                "total_signals": len(signals),
+                "with_both": with_both,
+                "displayed": len(displayed_matrix),
+                "truncated": max(0, with_both - len(displayed_matrix)),
+                "missing_cvss": missing_cvss,
+                "missing_epss": missing_epss,
+                "missing_both": missing_both,
+                "quadrants": quadrants,
+            },
+            "epss_trajectories": top_trajs_7d,
+            "epss_trajectories_7d": top_trajs_7d,
+            "epss_trajectories_30d": top_trajs_30d,
+            "top_cwe": top_cwe,
             "top_products": top_products,
+            "top_downstream": top_downstream,
+            "unidentified_product_count": unidentified_count,
+            "heatmap_14d": {
+                "days": days_14,
+                "root": heat_root_rows,
+                "downstream": heat_down_rows,
+            },
+            "lifecycle": lifecycle,
         }
